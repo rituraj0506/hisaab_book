@@ -136,7 +136,9 @@ class CollectionsData extends Equatable {
     required this.days,
     required this.summary,
     required this.items,
-  });
+    int? total,
+    this.nextCursor,
+  }) : total = total ?? items.length;
 
   factory CollectionsData.fromJson(Map<String, dynamic> j) => CollectionsData(
     asOf: _date(j['asOf']) ?? DateTime.now(),
@@ -152,6 +154,19 @@ class CollectionsData extends Equatable {
       for (final i in (j['items'] as List? ?? const []))
         CollectionItem.fromJson(i as Map<String, dynamic>),
     ],
+    total: j['total'] == null ? null : _int(j['total']),
+    nextCursor: j['nextCursor'] as String?,
+  );
+
+  /// This page followed by [next] (the page after it).
+  CollectionsData followedBy(CollectionsData next) => CollectionsData(
+    asOf: next.asOf,
+    view: view,
+    days: days,
+    summary: next.summary,
+    items: [...items, ...next.items],
+    total: next.total,
+    nextCursor: next.nextCursor,
   );
 
   final DateTime asOf;
@@ -160,6 +175,20 @@ class CollectionsData extends Equatable {
   final CollectionSummary summary;
   final List<CollectionItem> items;
 
+  /// Loans in this view (after search) on all pages.
+  final int total;
+
+  /// Give it back to get the next page; null on the last page.
+  final String? nextCursor;
+
   @override
-  List<Object?> get props => [asOf, view, days, summary, items];
+  List<Object?> get props => [
+    asOf,
+    view,
+    days,
+    summary,
+    items,
+    total,
+    nextCursor,
+  ];
 }

@@ -5,6 +5,7 @@
  * always agree.
  */
 const mongoose = require('mongoose');
+const ApiError = require('../../utils/ApiError');
 const Loan = require('../loans/loan.model');
 const Transaction = require('../transactions/transaction.model');
 const { LOAN_STATUS } = require('../../constants/loan_status');
@@ -98,14 +99,47 @@ function inView(row, view) {
 
 const nameOf = (row) => (row.loan.borrower?.name ?? '').toLowerCase();
 
+const byId = (a, b) => (a.loan.id < b.loan.id ? -1 : a.loan.id > b.loan.id ? 1 : 0);
+const byName = (a, b) => (nameOf(a) < nameOf(b) ? -1 : nameOf(a) > nameOf(b) ? 1 : 0);
+
+// Every order ends with the loan id, so it is total and a page cursor never skips or repeats.
+// (Plain < / > instead of localeCompare: the same order on every server.)
 const SORT = {
   [VIEW.OVERDUE]: (a, b) =>
     b.overdue.days - a.overdue.days || b.overdue.amountPaise - a.overdue.amountPaise
-    || nameOf(a).localeCompare(nameOf(b)),
-  [VIEW.TODAY]: (a, b) => nameOf(a).localeCompare(nameOf(b)) || a.loan.id.localeCompare(b.loan.id),
+    || byName(a, b) || byId(a, b),
+  [VIEW.TODAY]: (a, b) => byName(a, b) || byId(a, b),
   [VIEW.UPCOMING]: (a, b) =>
-    a.upcoming.nextDueOn.localeCompare(b.upcoming.nextDueOn) || nameOf(a).localeCompare(nameOf(b)),
+    (a.upcoming.nextDueOn < b.upcoming.nextDueOn ? -1 : a.upcoming.nextDueOn > b.upcoming.nextDueOn ? 1 : 0)
+    || byName(a, b) || byId(a, b),
 };
+
+/** Page cursor = where the last item stood in the order (base64url JSON). */
+function cursorOf(row) {
+  const key = {
+    d: row.overdue.days,
+    a: row.overdue.amountPaise,
+    u: row.upcoming.nextDueOn,
+    n: nameOf(row),
+    i: row.loan.id,
+  };
+  return Buffer.from(JSON.stringify(key)).toString('base64url');
+}
+
+/** A stand-in row from a cursor, to compare real rows against. */
+function rowFromCursor(cursor) {
+  try {
+    const k = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (typeof k.i !== 'string' || typeof k.n !== 'string') throw new Error('bad');
+    return {
+      overdue: { days: Number(k.d) || 0, amountPaise: Number(k.a) || 0 },
+      upcoming: { nextDueOn: typeof k.u === 'string' ? k.u : '' },
+      loan: { id: k.i, borrower: { name: k.n } },
+    };
+  } catch {
+    throw ApiError.badRequest('This list link is not valid. Pull down to load the list again.');
+  }
+}
 
 function matches(row, search) {
   if (!search) return true;
@@ -176,15 +210,17 @@ function viewTotal(rows, view) {
  * GET /collections?view=today|overdue|upcoming&days=7&search=
  * The summary counts every open loan (search does not change it); items are the chosen view.
  */
-async function listCollections(ownerId, { view, days, search }) {
+async function listCollections(ownerId, { view, days, search, limit = 30, cursor }) {
   const today = todayInIndia();
   const until = addDays(today, days);
   const rows = await openLoanRows(ownerId, today, until);
 
-  const items = rows
-    .filter((r) => inView(r, view) && matches(r, search))
-    .sort(SORT[view])
-    .map(toItem);
+  const sort = SORT[view];
+  const matching = rows.filter((r) => inView(r, view) && matches(r, search)).sort(sort);
+  const after = cursor ? rowFromCursor(cursor) : null;
+  const rest = after ? matching.filter((r) => sort(r, after) > 0) : matching;
+  const page = rest.slice(0, limit);
+  const hasMore = rest.length > limit;
 
   return {
     asOf: today,
@@ -197,7 +233,9 @@ async function listCollections(ownerId, { view, days, search }) {
       upcoming: viewTotal(rows, VIEW.UPCOMING),
       collectedToday: await collectedOn(ownerId, today),
     },
-    items,
+    total: matching.length, // loans in this view after search, on all pages
+    items: page.map(toItem),
+    nextCursor: hasMore ? cursorOf(page[page.length - 1]) : null,
   };
 }
 

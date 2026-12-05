@@ -262,3 +262,86 @@ describe('GET /collections', () => {
     expect(res.summary.collectedToday.count).toBe(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('GET /collections — paging', () => {
+  const NAMES = ['Esha', 'Bina', 'Dev', 'Asha', 'Chetan'];
+
+  async function fiveDueToday() {
+    const owner = await registerOwner();
+    const ids = {};
+    for (const name of NAMES) {
+      const b = await createBorrower(owner, { name });
+      ids[name] = (await create(owner, dailyLoan(b.id, 1))).id; // due today, not late
+    }
+    return { owner, ids };
+  }
+
+  async function allPages(owner, query, limit) {
+    const pages = [];
+    let cursor = null;
+    do {
+      const q = `${query}&limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`;
+      const res = await collections(owner, q);
+      expect(res.status).toBe(200);
+      pages.push(res.body.data);
+      cursor = res.body.data.nextCursor;
+    } while (cursor && pages.length < 10);
+    return pages;
+  }
+
+  test('pages of 2: every loan once, in name order; total and summary on every page', async () => {
+    const { owner } = await fiveDueToday();
+    const pages = await allPages(owner, '?view=today', 2);
+    expect(pages.map((p) => p.items.length)).toEqual([2, 2, 1]);
+    expect(pages.flatMap((p) => p.items.map((i) => i.loan.borrower.name)))
+      .toEqual(['Asha', 'Bina', 'Chetan', 'Dev', 'Esha']);
+    expect(pages.every((p) => p.total === 5 && p.summary.today.count === 5)).toBe(true);
+    expect(pages.at(-1).nextCursor).toBeNull();
+  });
+
+  test('default page size is 30; everything on one page with no next cursor', async () => {
+    const { owner } = await fiveDueToday();
+    const data = (await collections(owner)).body.data;
+    expect(data.items).toHaveLength(5);
+    expect(data.nextCursor).toBeNull();
+  });
+
+  test('a loan paid between pages: the next page neither repeats nor skips the others', async () => {
+    const { owner, ids } = await fiveDueToday();
+    const first = (await collections(owner, '?view=today&limit=2')).body.data;
+    expect(first.items.map((i) => i.loan.borrower.name)).toEqual(['Asha', 'Bina']);
+    // Bina pays (already shown) and Chetan pays (not shown yet).
+    await api().post(`/api/v1/loans/${ids.Bina}/payments`).set(auth(owner)).send({ mode: 'cash', amount: 1100 });
+    await api().post(`/api/v1/loans/${ids.Chetan}/payments`).set(auth(owner)).send({ mode: 'cash', amount: 1100 });
+    const second = (await collections(owner, `?view=today&limit=2&cursor=${first.nextCursor}`)).body.data;
+    expect(second.items.map((i) => i.loan.borrower.name)).toEqual(['Dev', 'Esha']);
+    expect(second.total).toBe(3);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  test('late list pages keep "most days late first"', async () => {
+    const owner = await registerOwner();
+    for (const [name, daysAgo] of [['Aman', 3], ['Bala', 6], ['Chand', 4], ['Daya', 6]]) {
+      const b = await createBorrower(owner, { name });
+      await create(owner, dailyLoan(b.id, daysAgo));
+    }
+    const pages = await allPages(owner, '?view=overdue', 3);
+    const flat = pages.flatMap((p) => p.items.map((i) => [i.loan.borrower.name, i.overdue.days]));
+    expect(flat).toEqual([['Bala', 5], ['Daya', 5], ['Chand', 3], ['Aman', 2]]);
+    expect(pages).toHaveLength(2);
+  });
+
+  test('search with paging; bad cursor and bad limit → 400', async () => {
+    const { owner } = await fiveDueToday();
+    const s = (await collections(owner, '?view=today&search=sha&limit=1')).body.data; // Asha, Esha
+    expect(s.total).toBe(2);
+    expect(s.items.map((i) => i.loan.borrower.name)).toEqual(['Asha']);
+    const next = (await collections(owner, `?view=today&search=sha&limit=1&cursor=${s.nextCursor}`)).body.data;
+    expect(next.items.map((i) => i.loan.borrower.name)).toEqual(['Esha']);
+    expect(next.nextCursor).toBeNull();
+    expect((await collections(owner, '?cursor=not-a-cursor')).status).toBe(400);
+    expect((await collections(owner, '?limit=0')).status).toBe(400);
+    expect((await collections(owner, '?limit=101')).status).toBe(400);
+  });
+});

@@ -63,8 +63,10 @@ class _LoginPageState extends State<LoginPage> {
                 offset: const Offset(0, -28),
                 child: _buildForm(),
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              // Wrap, not Row: with large phone text the link moves to the next line.
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   const Text(
                     'New to HisabBook?',
@@ -80,27 +82,9 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ],
               ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(24, 8, 24, 32),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.lock_outline,
-                      size: 14,
-                      color: AppColors.success,
-                    ),
-                    SizedBox(width: 6),
-                    Text(
-                      'Your data is encrypted and backed up',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              // Owner, 5 Dec 2026: the "Your data is encrypted and backed up" line is
+              // removed until Aadhaar / PAN encryption and backups are really in place.
+              const SizedBox(height: 32),
             ],
           ),
         ),

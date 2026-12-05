@@ -25,7 +25,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
     final kamai = data['kamai'];
     if (kamai is! Map<String, dynamic>) {
       throw ApiException(
-        'Could not read the kamai report. Pull down to try again.',
+        'Could not read the profit report. Pull down to try again.',
       );
     }
     return KamaiReport.fromJson(kamai);

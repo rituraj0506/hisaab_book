@@ -1,5 +1,5 @@
 // Step 11 (Flutter) — report PDFs: models, HTTP, the PDF builder for all six
-// reports, the Report PDFs page (choose, make, share).
+// reports, the Download reports page (choose, make, share).
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -210,7 +210,7 @@ void main() {
     });
   });
 
-  group('Report PDFs page', () {
+  group('Download reports page', () {
     late List<(Uint8List, String)> shared;
 
     Future<FakeReportsRepository> pumpPage(
@@ -232,7 +232,7 @@ void main() {
               initialType: type,
               today: DateTime(2027, 1, 20),
               fonts: () async => (regular: regular, bold: bold),
-              share: (bytes, name) async => shared.add((bytes, name)),
+              share: (bytes, name, format) async => shared.add((bytes, name)),
             ),
           ),
         ),
@@ -246,7 +246,7 @@ void main() {
 
     Future<void> make(WidgetTester tester) async {
       await tester.runAsync(() async {
-        await tester.tap(find.text('Make PDF and share'));
+        await tester.tap(find.textContaining('and share'));
         // Let the PDF build finish (real async work).
         for (var i = 0; i < 50 && shared.isEmpty; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -306,7 +306,7 @@ void main() {
       ); // let the 'ready' snackbar go
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Kamai (revenue)'));
+      await tester.tap(find.text('Profit'));
       await tester.pumpAndSettle();
       await see(tester, find.text('All years'));
       await tester.tap(find.text('All years'));
@@ -314,7 +314,7 @@ void main() {
       shared.clear();
       await make(tester);
       expect(repo.calls.last.$1, KamaiPeriod.year);
-      expect(shared.single.$2, 'hisabbook_kamai_2027-01-20.pdf');
+      expect(shared.single.$2, 'hisabbook_profit_2027-01-20.pdf');
     });
 
     testWidgets(
@@ -325,7 +325,7 @@ void main() {
           'Server is down',
           statusCode: 500,
         );
-        await tester.tap(find.text('Make PDF and share'));
+        await tester.tap(find.textContaining('and share'));
         await tester.pumpAndSettle();
         await see(tester, find.text('Server is down'));
         expect(find.text('Server is down'), findsOneWidget);

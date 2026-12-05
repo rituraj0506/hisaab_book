@@ -14,6 +14,8 @@ class CollectionsRepositoryImpl implements CollectionsRepository {
     required CollectionView view,
     int days = 7,
     String search = '',
+    String? cursor,
+    int limit = 30,
   }) async {
     final body = await _client.get<Map<String, dynamic>>(
       ApiEndPoint.collections,
@@ -21,6 +23,8 @@ class CollectionsRepositoryImpl implements CollectionsRepository {
         'view': view.api,
         'days': days,
         if (search.trim().isNotEmpty) 'search': search.trim(),
+        'limit': limit,
+        'cursor': ?cursor,
       },
     );
     return CollectionsData.fromJson(body['data'] as Map<String, dynamic>);

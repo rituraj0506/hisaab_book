@@ -34,12 +34,6 @@ class DashboardPage extends StatelessWidget {
     return 'Good evening,';
   }
 
-  void _comingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$feature is coming soon')));
-  }
-
   /// Opens Collections, then refreshes Home (money may have come in there).
   Future<void> _collections(BuildContext context, CollectionView view) async {
     final cubit = context.read<DashboardCubit>();
@@ -75,12 +69,6 @@ class DashboardPage extends StatelessWidget {
           onTap: () => onSwitchTab(1),
         ),
         FeatureItem(
-          label: 'Byaj Calculator',
-          icon: Icons.calculate_rounded,
-          color: const Color(0xFFD97706),
-          onTap: () => _comingSoon(context, 'Byaj calculator'),
-        ),
-        FeatureItem(
           label: 'Due This Week',
           icon: Icons.event_available_rounded,
           color: const Color(0xFFEA580C),
@@ -95,7 +83,7 @@ class DashboardPage extends StatelessWidget {
           onTap: () => _collections(context, CollectionView.overdue),
         ),
         FeatureItem(
-          label: 'PDF Reports',
+          label: 'PDF / Excel',
           icon: Icons.picture_as_pdf_rounded,
           color: const Color(0xFF7C3AED),
           onTap: () => ReportPdfPage.open(context),
@@ -150,8 +138,6 @@ class DashboardPage extends StatelessWidget {
                           HomeHeader(
                             greeting: _greeting(),
                             name: name,
-                            onNotifications: () =>
-                                _comingSoon(context, 'Notifications'),
                             onAddBorrower: () =>
                                 BorrowerFormPage.openAdd(context),
                             onAccount: () => AccountSheet.show(context),

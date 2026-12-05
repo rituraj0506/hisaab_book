@@ -193,9 +193,9 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.text('PAR 30+'), findsOneWidget);
-      await tester.tap(find.text('Kamai'));
+      await tester.tap(find.text('Profit'));
       await tester.pumpAndSettle();
-      expect(find.text('Kamai by month'), findsOneWidget);
+      expect(find.text('Profit by month'), findsOneWidget);
     });
   });
 }

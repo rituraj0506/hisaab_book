@@ -207,17 +207,62 @@ class _CollectionsPageState extends State<CollectionsPage> {
         onRefresh: cubit.load,
       );
     }
+    final total = state.data?.total ?? items.length;
     return RefreshIndicator(
       onRefresh: cubit.load,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, i) => CollectionCard(
-          item: items[i],
-          view: state.view,
-          onTap: () => _open(items[i]),
-          onCollect: () => _collect(items[i]),
+      // Next page when the list is scrolled near its end.
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.pixels > n.metrics.maxScrollExtent - 300) {
+            cubit.loadMore();
+          }
+          return false;
+        },
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          itemCount: items.length + 1,
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          itemBuilder: (context, i) {
+            if (i == items.length) {
+              if (state.hasMore && state.moreFailed) {
+                return Center(
+                  child: TextButton.icon(
+                    onPressed: cubit.retryMore,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Could not load more · Try again'),
+                  ),
+                );
+              }
+              // The end of the list is on screen: fetch the next page even without a scroll.
+              if (state.hasMore) {
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => cubit.loadMore(),
+                );
+              }
+              return state.hasMore
+                  ? const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        total == 1 ? '1 loan' : 'All $total loans shown',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    );
+            }
+            return CollectionCard(
+              item: items[i],
+              view: state.view,
+              onTap: () => _open(items[i]),
+              onCollect: () => _collect(items[i]),
+            );
+          },
         ),
       ),
     );

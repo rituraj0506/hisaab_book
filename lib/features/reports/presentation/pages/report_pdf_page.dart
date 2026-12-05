@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/network/dio_client.dart';
 import '../../../../core/routes/app_routes.dart';
@@ -13,13 +14,49 @@ import '../../../loans/presentation/widgets/loan_form_widgets.dart';
 import '../../data/models/kamai_models.dart';
 import '../../data/models/statement_models.dart';
 import '../../domain/reports_repository.dart';
+import '../../export/xlsx_writer.dart';
 import '../../pdf/report_pdf.dart';
 
-/// Hands the finished PDF to the phone (WhatsApp, Drive, print …).
-typedef PdfSharer = Future<void> Function(Uint8List bytes, String fileName);
+/// The file a report is made as.
+enum ReportFormat {
+  pdf('PDF', 'pdf', 'application/pdf'),
+  excel(
+    'Excel',
+    'xlsx',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
 
-Future<void> sharePdfWithPhone(Uint8List bytes, String fileName) =>
-    Printing.sharePdf(bytes: bytes, filename: fileName);
+  const ReportFormat(this.label, this.extension, this.mimeType);
+
+  final String label;
+  final String extension;
+  final String mimeType;
+}
+
+/// Hands the finished file to the phone (WhatsApp, Drive, Excel, print …).
+typedef ReportSharer = Future<void> Function(
+  Uint8List bytes,
+  String fileName,
+  ReportFormat format,
+);
+
+Future<void> shareReportWithPhone(
+  Uint8List bytes,
+  String fileName,
+  ReportFormat format,
+) async {
+  if (format == ReportFormat.pdf) {
+    await Printing.sharePdf(bytes: bytes, filename: fileName);
+    return;
+  }
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile.fromData(bytes, name: fileName, mimeType: format.mimeType)],
+      fileNameOverrides: [fileName],
+      subject: fileName,
+    ),
+  );
+}
 
 /// Quick time choices for reports that need a from–to range.
 enum ReportRange {
@@ -59,21 +96,21 @@ enum ReportRange {
   }
 }
 
-/// Make a report as a PDF and share it.
+/// Make a report as a PDF or an Excel file and share it.
 class ReportPdfPage extends StatefulWidget {
   const ReportPdfPage({
     super.key,
     required this.lender,
     this.initialType = ReportType.collection,
-    this.share = sharePdfWithPhone,
+    this.share = shareReportWithPhone,
     this.fonts,
     this.today,
   });
 
-  /// Shown at the top of every PDF.
+  /// Shown at the top of every report.
   final String lender;
   final ReportType initialType;
-  final PdfSharer share;
+  final ReportSharer share;
 
   /// Fonts for the PDF (tests pass their own; the app loads Roboto from assets).
   final Future<({pw.Font regular, pw.Font bold})> Function()? fonts;
@@ -90,6 +127,7 @@ class ReportPdfPage extends StatefulWidget {
 
 class _ReportPdfPageState extends State<ReportPdfPage> {
   late ReportType _type = widget.initialType;
+  ReportFormat _format = ReportFormat.pdf;
   ReportRange _rangeChoice = ReportRange.thisMonth;
   late DateTimeRange _range = ReportRange.thisMonth.range(_today)!;
   KamaiPeriod _kamaiPeriod = KamaiPeriod.month;
@@ -155,22 +193,31 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
               )
             : null,
       );
-      final fonts = widget.fonts != null
-          ? await widget.fonts!()
-          : await loadReportFonts();
-      final bytes = await buildReportPdf(
-        input,
-        regular: fonts.regular,
-        bold: fonts.bold,
+      final Uint8List bytes;
+      if (_format == ReportFormat.pdf) {
+        final fonts = widget.fonts != null
+            ? await widget.fonts!()
+            : await loadReportFonts();
+        bytes = await buildReportPdf(
+          input,
+          regular: fonts.regular,
+          bold: fonts.bold,
+        );
+      } else {
+        bytes = buildReportXlsx(input);
+      }
+      await widget.share(
+        bytes,
+        reportFileName(_type, _today, extension: _format.extension),
+        _format,
       );
-      await widget.share(bytes, reportFileName(_type, _today));
       if (!mounted) return;
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
             backgroundColor: AppColors.success,
-            content: Text('${_type.title} PDF is ready'),
+            content: Text('${_type.title} ${_format.label} is ready'),
           ),
         );
     } catch (e) {
@@ -178,7 +225,7 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
       setState(
         () => _error = e is ApiException
             ? e.message
-            : 'Could not make the PDF. Check your internet and try again.',
+            : 'Could not make the ${_format.label} file. Check your internet and try again.',
       );
     } finally {
       if (mounted) setState(() => _working = false);
@@ -192,7 +239,7 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text(
-          'Report PDFs',
+          'Download reports',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         backgroundColor: AppColors.surface,
@@ -201,6 +248,31 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
         children: [
+          const FieldLabel('File'),
+          SegmentedButton<ReportFormat>(
+            segments: [
+              for (final f in ReportFormat.values)
+                ButtonSegment(
+                  value: f,
+                  label: Text(f.label),
+                  icon: Icon(
+                    f == ReportFormat.pdf
+                        ? Icons.picture_as_pdf_rounded
+                        : Icons.table_chart_rounded,
+                  ),
+                ),
+            ],
+            selected: {_format},
+            onSelectionChanged: (s) => setState(() => _format = s.first),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _format == ReportFormat.pdf
+                ? 'PDF: ready to print or send on WhatsApp.'
+                : 'Excel: amounts and dates you can add up, sort and filter.',
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 12),
           const FieldLabel('Report'),
           for (final t in ReportType.values) ...[
             _TypeTile(
@@ -292,9 +364,15 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
                       color: Colors.white,
                     ),
                   )
-                : const Icon(Icons.picture_as_pdf_rounded),
+                : Icon(
+                    _format == ReportFormat.pdf
+                        ? Icons.picture_as_pdf_rounded
+                        : Icons.table_chart_rounded,
+                  ),
             label: Text(
-              _working ? 'Making PDF…' : 'Make PDF and share',
+              _working
+                  ? 'Making ${_format.label}…'
+                  : 'Make ${_format.label} and share',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
           ),

@@ -41,6 +41,8 @@ dependencies:
   google_fonts: ^9.0.0
   pdf: ^3.13.1
   printing: ^5.15.1
+  share_plus: ^13.3.1
+  archive: ^4.7.1
 
 dev_dependencies:
   flutter_test:
@@ -52,6 +54,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  xml: ^7.1.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

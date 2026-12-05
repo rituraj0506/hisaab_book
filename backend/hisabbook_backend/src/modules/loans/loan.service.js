@@ -1,4 +1,5 @@
 const ApiError = require('../../utils/ApiError');
+const env = require('../../config/env');
 const {
   LOAN_STATUS,
   INTEREST_TYPE,
@@ -498,8 +499,29 @@ function toLoanResponse(loan, asOf, { withInstallments = true } = {}) {
 // Use cases
 // ---------------------------------------------------------------------------
 
+/**
+ * Owner, 5 Dec 2026: new loans are EMI or One-time with flat interest only. Byaj and
+ * Reducing (bank style) confused people. Loans already saved are not touched: they open,
+ * collect, settle and report as before. ALLOW_OLD_LOAN_TYPES=true turns the old types back on.
+ */
+function assertLoanTypeOffered(input) {
+  if (env.allowOldLoanTypes) return;
+  const kind = input.kind === 'legacy' ? LOAN_KIND.BYAJ : input.kind;
+  if (kind === LOAN_KIND.BYAJ) {
+    throw new ApiError(400, 'Byaj loans are no longer given. Choose EMI or One-time.', undefined, {
+      code: 'LOAN_TYPE_NOT_OFFERED',
+    });
+  }
+  if (input.interest?.method === METHOD.REDUCING) {
+    throw new ApiError(400, 'Only flat interest is used now. Reducing (bank style) is no longer given.', undefined, {
+      code: 'INTEREST_TYPE_NOT_OFFERED',
+    });
+  }
+}
+
 /** Everything the review screen shows, without saving. Same maths as create. */
 async function previewLoan(ownerId, input) {
+  assertLoanTypeOffered(input);
   if (input.borrowerId) {
     const borrower = await borrowerRepository.findOne(ownerId, input.borrowerId);
     if (!borrower) throw ApiError.notFound('Borrower not found');
@@ -525,6 +547,8 @@ async function createLoan(ownerId, input, { idempotencyKey } = {}) {
     const existing = await loanRepository.findByIdempotencyKey(ownerId, idempotencyKey);
     if (existing) return { loan: toLoanResponse(existing, parseDate(todayInIndia())), replayed: true };
   }
+
+  assertLoanTypeOffered(input);
 
   // The borrower must exist and belong to this owner; otherwise 404 (never reveal others' data).
   const borrower = await borrowerRepository.findOne(ownerId, input.borrowerId);

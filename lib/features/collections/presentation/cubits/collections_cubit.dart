@@ -16,6 +16,8 @@ class CollectionsState extends Equatable {
     this.days = 7,
     this.search = '',
     this.data,
+    this.loadingMore = false,
+    this.moreFailed = false,
     this.errorMessage,
   });
 
@@ -28,7 +30,17 @@ class CollectionsState extends Equatable {
 
   /// Last data loaded (kept while a new view loads, so the totals stay on screen).
   final CollectionsData? data;
+
+  /// The next page is on its way.
+  final bool loadingMore;
+
+  /// The last next-page call failed: wait for the lender to tap "Try again"
+  /// (no automatic retries, so a bad network is not hammered).
+  final bool moreFailed;
   final String? errorMessage;
+
+  /// More loans after the ones on screen.
+  bool get hasMore => items.isNotEmpty && data?.nextCursor != null;
 
   /// Items for the view on screen (empty while another view is loading).
   List<CollectionItem> get items =>
@@ -42,6 +54,8 @@ class CollectionsState extends Equatable {
     int? days,
     String? search,
     CollectionsData? data,
+    bool? loadingMore,
+    bool? moreFailed,
     String? errorMessage,
   }) => CollectionsState(
     status: status ?? this.status,
@@ -49,11 +63,22 @@ class CollectionsState extends Equatable {
     days: days ?? this.days,
     search: search ?? this.search,
     data: data ?? this.data,
+    loadingMore: loadingMore ?? this.loadingMore,
+    moreFailed: moreFailed ?? this.moreFailed,
     errorMessage: errorMessage,
   );
 
   @override
-  List<Object?> get props => [status, view, days, search, data, errorMessage];
+  List<Object?> get props => [
+    status,
+    view,
+    days,
+    search,
+    data,
+    loadingMore,
+    moreFailed,
+    errorMessage,
+  ];
 }
 
 /// Collections screen: late / due today / coming up, search.
@@ -71,7 +96,13 @@ class CollectionsCubit extends Cubit<CollectionsState> {
 
   Future<void> load() async {
     final seq = ++_seq;
-    emit(state.copyWith(status: CollectionsStatus.loading));
+    emit(
+      state.copyWith(
+        status: CollectionsStatus.loading,
+        loadingMore: false,
+        moreFailed: false,
+      ),
+    );
     try {
       final data = await _repository.load(
         view: state.view,
@@ -91,6 +122,42 @@ class CollectionsCubit extends Cubit<CollectionsState> {
         ),
       );
     }
+  }
+
+  /// Next page, when the list is scrolled near its end. Ignored while one is
+  /// loading, or after a failure until [retryMore].
+  Future<void> loadMore() async {
+    final data = state.data;
+    final cursor = data?.nextCursor;
+    if (data == null ||
+        cursor == null ||
+        state.loadingMore ||
+        state.moreFailed ||
+        state.status != CollectionsStatus.success) {
+      return;
+    }
+    final seq = _seq;
+    emit(state.copyWith(loadingMore: true));
+    try {
+      final next = await _repository.load(
+        view: state.view,
+        days: state.days,
+        search: state.search,
+        cursor: cursor,
+      );
+      if (isClosed || seq != _seq) return; // the list was reloaded meanwhile
+      emit(state.copyWith(data: data.followedBy(next), loadingMore: false));
+    } catch (_) {
+      if (!isClosed && seq == _seq) {
+        emit(state.copyWith(loadingMore: false, moreFailed: true));
+      }
+    }
+  }
+
+  /// "Try again" under the list after a failed next page.
+  Future<void> retryMore() async {
+    emit(state.copyWith(moreFailed: false));
+    await loadMore();
   }
 
   void selectView(CollectionView view) {

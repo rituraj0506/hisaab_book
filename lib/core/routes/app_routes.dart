@@ -49,6 +49,11 @@ class AppRoutes {
   static const collections = '/collections';
   static const reportPdf = '/reports/pdf';
 
+  /// The app starts with just this one page (see MaterialApp.onGenerateInitialRoutes).
+  static List<Route<dynamic>> initialRoutes(String name) => [
+    onGenerateRoute(RouteSettings(name: name)),
+  ];
+
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
     final args = settings.arguments;
     final Widget page = switch (settings.name) {
@@ -121,8 +126,44 @@ class AppRoutes {
           initialType: args as ReportType? ?? ReportType.collection,
         ),
       ),
-      _ => const Scaffold(body: Center(child: Text('Page not found'))),
+      _ => const _UnknownPage(),
     };
     return MaterialPageRoute(builder: (_) => page, settings: settings);
+  }
+}
+
+/// A page name the app does not know: never a dead end, always a way home.
+class _UnknownPage extends StatelessWidget {
+  const _UnknownPage();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'This page is not available.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(
+                  context.read<AuthCubit>().state.status ==
+                          AuthStatus.authenticated
+                      ? AppRoutes.home
+                      : AppRoutes.login,
+                  (_) => false,
+                ),
+                child: const Text('Go to Home'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

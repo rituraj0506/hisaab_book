@@ -107,128 +107,157 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(context).bottom,
           ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFD9DCE5),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Collect payment',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-                ),
-                Text(
-                  [?loan.borrowerName, ?loan.loanNumber].join(' · '),
-                  style: const TextStyle(color: AppColors.textMuted),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (label, value) in quick)
-                      ActionChip(
-                        label: Text(label),
-                        onPressed: () => _quick(value),
+          // The form scrolls; the Collect button stays pinned at the bottom, so it is
+          // always in sight even when the split runs over many kishte.
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD9DCE5),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _amount,
-                  autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: moneyFormatters,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Amount received',
-                    prefixText: '₹ ',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DateTile(
-                  label: 'Received on',
-                  value: state.date,
-                  onTap: () => _pickDate(cubit, loan),
-                ),
-                const FieldLabel('Paid by'),
-                ChoiceRow<PaymentMode>(
-                  options: {for (final m in PaymentMode.values) m: m.label},
-                  selected: state.mode,
-                  onSelected: cubit.setMode,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _note,
-                  maxLength: 200,
-                  decoration: const InputDecoration(
-                    labelText: 'Note (optional)',
-                    hintText: 'UPI ref no., who paid, …',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _SplitCard(state: state, loan: loan),
-                if (state.saveError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      state.saveError!,
-                      style: const TextStyle(
-                        color: AppColors.danger,
-                        fontWeight: FontWeight.w600,
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Collect payment',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                  ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 52,
-                  child: FilledButton(
-                    onPressed: state.canSave ? cubit.save : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.success,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      Text(
+                        [?loan.borrowerName, ?loan.loanNumber].join(' · '),
+                        style: const TextStyle(color: AppColors.textMuted),
                       ),
-                    ),
-                    child: state.saving
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final (label, value) in quick)
+                            ActionChip(
+                              label: Text(label),
+                              onPressed: () => _quick(value),
                             ),
-                          )
-                        : Text(
-                            (state.amount ?? 0) > 0
-                                ? 'Collect ${inr(state.amount!)}'
-                                : 'Collect',
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _amount,
+                        autofocus: true,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: moneyFormatters,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Amount received',
+                          prefixText: '₹ ',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DateTile(
+                        label: 'Received on',
+                        value: state.date,
+                        onTap: () => _pickDate(cubit, loan),
+                      ),
+                      const FieldLabel('Paid by'),
+                      ChoiceRow<PaymentMode>(
+                        options: {
+                          for (final m in PaymentMode.values) m: m.label,
+                        },
+                        selected: state.mode,
+                        onSelected: cubit.setMode,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _note,
+                        maxLength: 200,
+                        decoration: const InputDecoration(
+                          labelText: 'Note (optional)',
+                          hintText: 'UPI ref no., who paid, …',
+                          counterText: '',
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _SplitCard(state: state, loan: loan),
+                    ],
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Color(0xFFEDEFF5))),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (state.saveError != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(
+                            state.saveError!,
                             style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
+                              color: AppColors.danger,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
+                        ),
+                      SizedBox(
+                        height: 52,
+                        child: FilledButton(
+                          onPressed: state.canSave ? cubit.save : null,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.success,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: state.saving
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  (state.amount ?? 0) > 0
+                                      ? 'Collect ${inr(state.amount!)}'
+                                      : 'Collect',
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },

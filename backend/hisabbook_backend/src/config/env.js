@@ -13,6 +13,9 @@ const schema = z.object({
   JWT_REFRESH_EXPIRES_IN: z.string().default('30d'),
   CORS_ORIGINS: z.string().default(''),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  // Owner, 5 Dec 2026: new loans are EMI / One-time with flat interest only. 'true' lets new
+  // Byaj / Reducing loans be made again (the tests use it to cover old loans). Default: off.
+  ALLOW_OLD_LOAN_TYPES: z.enum(['true', 'false']).default('false'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -33,6 +36,7 @@ if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
 
 env.corsOrigins = env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
 env.isTest = env.NODE_ENV === 'test';
+env.allowOldLoanTypes = env.ALLOW_OLD_LOAN_TYPES === 'true';
 env.isProduction = env.NODE_ENV === 'production';
 
 module.exports = env;

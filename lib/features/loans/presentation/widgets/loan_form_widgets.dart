@@ -333,27 +333,38 @@ class AmountLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                color: strong ? AppColors.textPrimary : AppColors.textSecondary,
-                fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+      // The amount keeps its natural width on the right (up to 60% of the line,
+      // then it wraps), so on a narrow screen it never runs off the edge.
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: strong
+                      ? AppColors.textPrimary
+                      : AppColors.textSecondary,
+                  fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+                ),
               ),
             ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: strong ? 16 : 14,
-              fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
-              color: valueColor ?? AppColors.textPrimary,
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+              child: Text(
+                value,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontSize: strong ? 16 : 14,
+                  fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+                  color: valueColor ?? AppColors.textPrimary,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

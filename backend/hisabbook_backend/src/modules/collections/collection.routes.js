@@ -12,6 +12,9 @@ const collectionsQuery = z.object({
   days: z.coerce.number().int().min(1, 'At least 1 day').max(31, 'At most 31 days').default(7),
   // Borrower name, mobile or loan number
   search: z.string().trim().max(100).optional(),
+  // Paging: items per page, and the nextCursor of the page before.
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  cursor: z.string().max(500).optional(),
 });
 
 const router = express.Router();

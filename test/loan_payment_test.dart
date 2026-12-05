@@ -245,6 +245,32 @@ void main() {
       expect(find.text('Undo'), findsOneWidget);
     });
 
+    testWidgets('small phone: the Collect button is pinned in sight, no scrolling needed', (tester) async {
+      final payments = await openLoan(tester);
+      // A small screen (320 × 568) with the keyboard open: the form cannot fit.
+      tester.view.physicalSize = const Size(640, 1136);
+      tester.view.devicePixelRatio = 2;
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Collect payment'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 500); // keyboard
+      addTearDown(tester.view.resetViewInsets);
+      await tester.tap(find.text('Late ₹19,666.66'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      final button = find.widgetWithText(FilledButton, 'Collect ₹19,666.66');
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final keyboardTop = screen.height - 500 / tester.view.devicePixelRatio;
+      expect(tester.getRect(button).bottom, lessThanOrEqualTo(keyboardTop)); // above the keyboard
+      expect(tester.getRect(button).top, greaterThanOrEqualTo(0));
+      // The form itself scrolls (the split card is below the fold) …
+      expect(find.byType(SingleChildScrollView), findsWidgets);
+      // … and a tap on the pinned button saves at once.
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(payments.collects.single.amount, 19666.66);
+    });
+
     testWidgets('undo asks why, then the payment shows as undone', (tester) async {
       final payments = await openLoan(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Collect payment'));

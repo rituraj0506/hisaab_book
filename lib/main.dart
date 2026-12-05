@@ -78,6 +78,9 @@ class HisabBookApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       initialRoute: loggedIn ? AppRoutes.home : AppRoutes.login,
+      // Only the first page itself. Without this Flutter also puts "/" under
+      // "/home" (or "/login"), and Back on Home showed "Page not found".
+      onGenerateInitialRoutes: AppRoutes.initialRoutes,
       onGenerateRoute: AppRoutes.onGenerateRoute,
     );
   }

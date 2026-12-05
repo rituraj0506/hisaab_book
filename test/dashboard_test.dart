@@ -234,6 +234,17 @@ void main() {
       expect(find.text('2 kishte late · ₹2,200 · 2 days'), findsOneWidget);
     });
 
+    testWidgets('no Byaj Calculator tile and no Notifications icon; PDF / Excel opens', (tester) async {
+      await pumpHome(tester, HomeServer());
+      expect(find.text('Byaj Calculator'), findsNothing);
+      expect(find.byTooltip('Notifications'), findsNothing);
+      expect(find.byTooltip('Add borrower'), findsOneWidget);
+      expect(find.byTooltip('Account'), findsOneWidget);
+      await tester.tap(find.text('PDF / Excel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Download reports'), findsOneWidget);
+    });
+
     testWidgets('tile badges come from real counts', (tester) async {
       await pumpHome(tester, HomeServer());
       Finder badge(String tile, String n) => find.descendant(

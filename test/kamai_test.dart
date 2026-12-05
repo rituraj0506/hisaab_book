@@ -430,14 +430,19 @@ void main() {
       tester,
     ) async {
       await pumpReports(tester);
-      expect(find.text('Kamai in 2027'), findsOneWidget);
+      expect(find.text('Profit in 2027'), findsOneWidget);
+      expect(
+        find.textContaining('Kamai'),
+        findsNothing,
+      ); // owner: say Profit, not Kamai
+      expect(find.textContaining('kamai'), findsNothing);
       expect(find.text('₹7,500'), findsOneWidget);
       expect(find.textContaining('This month so far ₹2,000'), findsOneWidget);
       expect(
         find.textContaining('~₹4,100 if every kisht due this month is paid'),
         findsOneWidget,
       );
-      expect(find.text('Kamai by month'), findsOneWidget);
+      expect(find.text('Profit by month'), findsOneWidget);
       expect(find.text('Expected (this month)'), findsOneWidget);
       expect(find.text('Apr'), findsOneWidget);
     });
@@ -446,7 +451,7 @@ void main() {
       await pumpReports(tester);
       await tester.tap(find.byKey(const ValueKey('kamai-bar-2027-04')));
       await tester.pumpAndSettle();
-      expect(find.text('Kamai · April 2027'), findsOneWidget);
+      expect(find.text('Profit · April 2027'), findsOneWidget);
       expect(find.text('₹1,500'), findsWidgets);
       expect(find.text('₹500'), findsWidgets);
       expect(find.text('~₹4,100'), findsOneWidget);
@@ -459,9 +464,9 @@ void main() {
         await tester.tap(find.byTooltip('Previous year'));
         await tester.pumpAndSettle();
         expect(repo.calls.last, (KamaiPeriod.month, 2026));
-        expect(find.text('Kamai in 2026'), findsOneWidget);
+        expect(find.text('Profit in 2026'), findsOneWidget);
         expect(
-          find.textContaining('No kamai yet in this time.'),
+          find.textContaining('No profit yet in this time.'),
           findsOneWidget,
         );
         final back = tester.widget<IconButton>(
@@ -476,8 +481,8 @@ void main() {
       await tester.tap(find.text('Yearly'));
       await tester.pumpAndSettle();
       expect(repo.calls.last.$1, KamaiPeriod.year);
-      expect(find.text('Kamai, all years'), findsOneWidget);
-      expect(find.text('Kamai by year'), findsOneWidget);
+      expect(find.text('Profit, all years'), findsOneWidget);
+      expect(find.text('Profit by year'), findsOneWidget);
       expect(find.byTooltip('Previous year'), findsNothing);
       expect(find.text('2026'), findsOneWidget);
     });
@@ -489,7 +494,7 @@ void main() {
       expect(find.text('Server is down'), findsOneWidget);
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
-      expect(find.text('Kamai in 2027'), findsOneWidget);
+      expect(find.text('Profit in 2027'), findsOneWidget);
     });
   });
 }

@@ -29,7 +29,7 @@ enum ReportType {
   ),
   kamai(
     'kamai',
-    'Kamai (revenue)',
+    'Profit',
     'Interest, charges and penalty collected, month by month',
   );
 

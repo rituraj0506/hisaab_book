@@ -8,14 +8,12 @@ class HomeHeader extends StatelessWidget {
     super.key,
     required this.greeting,
     required this.name,
-    required this.onNotifications,
     required this.onAddBorrower,
     required this.onAccount,
   });
 
   final String greeting;
   final String name;
-  final VoidCallback onNotifications;
   final VoidCallback onAddBorrower;
   final VoidCallback onAccount;
 
@@ -26,57 +24,53 @@ class HomeHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            Flexible(
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 26,
-                      height: 26,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.currency_rupee_rounded,
-                        color: Colors.white,
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Flexible(
-                      child: Text(
-                        'HisabBook',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.navy,
-                          letterSpacing: -0.3,
+            // Logo takes the room it needs; the buttons stay on the right.
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(
+                          Icons.currency_rupee_rounded,
+                          color: Colors.white,
+                          size: 16,
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      const Flexible(
+                        child: Text(
+                          'HisabBook',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.navy,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: 12),
-            const Spacer(),
-            _RoundIconButton(
-              icon: Icons.notifications_none_rounded,
-              tooltip: 'Notifications',
-              onTap: onNotifications,
-              showDot: true,
-            ),
-            const SizedBox(width: 10),
             _RoundIconButton(
               icon: Icons.person_add_alt_1_rounded,
               tooltip: 'Add borrower',
@@ -118,14 +112,12 @@ class _RoundIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.showDot = false,
     this.square = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
-  final bool showDot;
   final bool square;
 
   @override
@@ -142,26 +134,7 @@ class _RoundIconButton extends StatelessWidget {
           child: SizedBox(
             width: 44,
             height: 44,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(icon, color: AppColors.navy, size: 22),
-                if (showDot)
-                  Positioned(
-                    top: 10,
-                    right: 11,
-                    child: Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDC2626),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            child: Icon(icon, color: AppColors.navy, size: 22),
           ),
         ),
       ),

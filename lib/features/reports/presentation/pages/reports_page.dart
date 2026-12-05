@@ -87,8 +87,8 @@ class _ReportsPageState extends State<ReportsPage> {
                         minimumSize: const Size(0, 40),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),
-                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
-                      label: const Text('PDF'),
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: const Text('Download'),
                     ),
                   ],
                 ),
@@ -96,7 +96,7 @@ class _ReportsPageState extends State<ReportsPage> {
                 Row(
                   children: [
                     _ReportTab(
-                      label: 'Kamai',
+                      label: 'Profit',
                       icon: Icons.trending_up_rounded,
                       selected: _report == _Report.kamai,
                       onTap: () => _show(_Report.kamai),
@@ -192,7 +192,7 @@ class KamaiView extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
             children: [
               const Text(
-                'Kamai = interest + charges + penalty collected. Principal coming back is not kamai.',
+                'Profit = interest + charges + penalty collected. Principal coming back is not profit.',
                 style: TextStyle(fontSize: 13, color: AppColors.textMuted),
               ),
               const SizedBox(height: 14),
@@ -309,8 +309,8 @@ class _TotalCard extends StatelessWidget {
     final t = report.total;
     final current = report.current;
     final title = report.period == KamaiPeriod.month
-        ? 'Kamai in ${report.year}'
-        : 'Kamai, all years';
+        ? 'Profit in ${report.year}'
+        : 'Profit, all years';
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: BoxDecoration(
@@ -443,8 +443,8 @@ class _KamaiChart extends StatelessWidget {
             padding: const EdgeInsets.only(left: 4),
             child: Text(
               report.period == KamaiPeriod.month
-                  ? 'Kamai by month'
-                  : 'Kamai by year',
+                  ? 'Profit by month'
+                  : 'Profit by year',
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
           ),
@@ -471,7 +471,7 @@ class _KamaiChart extends StatelessWidget {
               height: _plotHeight,
               child: Center(
                 child: Text(
-                  'No kamai yet in this time.\nIt shows up when interest, charges or penalty come in.',
+                  'No profit yet in this time.\nIt shows up when interest, charges or penalty come in.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.textMuted),
                 ),
@@ -685,7 +685,7 @@ class KamaiBreakupSheet extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            'Kamai · ${ReportsPage.barTitle(bar)}',
+            'Profit · ${ReportsPage.barTitle(bar)}',
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
           ),
           if (bar.future)
@@ -715,7 +715,7 @@ class KamaiBreakupSheet extends StatelessWidget {
                 ),
                 const Divider(height: 16),
                 AmountLine(
-                  label: 'Kamai collected',
+                  label: 'Profit collected',
                   value: inr(bar.total),
                   strong: true,
                 ),
@@ -729,7 +729,7 @@ class KamaiBreakupSheet extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           const Text(
-            'Counted on the day the money came in. Interest let go (discount, waiver) and principal are not kamai.',
+            'Counted on the day the money came in. Interest let go (discount, waiver) and principal are not profit.',
             style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
         ],

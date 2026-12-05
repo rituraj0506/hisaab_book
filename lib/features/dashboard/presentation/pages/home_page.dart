@@ -44,28 +44,36 @@ class _HomePageState extends State<HomePage> {
       listener: (context, _) =>
           Navigator.of(context)
               .pushNamedAndRemoveUntil(AppRoutes.login, (_) => false),
-      child: Scaffold(
-        extendBody: true,
-        body: IndexedStack(
-          index: _index,
-          children: [
-            DashboardPage(onSwitchTab: _select),
-            const BorrowersPage(),
-            const LoansPage(),
-            const ReportsPage(),
-          ],
-        ),
-        bottomNavigationBar: _BottomBar(
-          index: _index,
-          onSelect: _select,
-          onNewLoan: () async {
-            final loans = context.read<LoansListCubit>();
-            final dashboard = context.read<DashboardCubit>();
-            final saved = await CreateLoanPage.open(context);
-            if (saved == null) return;
-            loans.added(saved);
-            dashboard.load();
-          },
+      // Back on Borrowers / Loans / Reports goes to the Home tab first;
+      // Back on the Home tab leaves the app (Android's usual way).
+      child: PopScope(
+        canPop: _index == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _index != 0) _select(0);
+        },
+        child: Scaffold(
+          extendBody: true,
+          body: IndexedStack(
+            index: _index,
+            children: [
+              DashboardPage(onSwitchTab: _select),
+              const BorrowersPage(),
+              const LoansPage(),
+              const ReportsPage(),
+            ],
+          ),
+          bottomNavigationBar: _BottomBar(
+            index: _index,
+            onSelect: _select,
+            onNewLoan: () async {
+              final loans = context.read<LoansListCubit>();
+              final dashboard = context.read<DashboardCubit>();
+              final saved = await CreateLoanPage.open(context);
+              if (saved == null) return;
+              loans.added(saved);
+              dashboard.load();
+            },
+          ),
         ),
       ),
     );
