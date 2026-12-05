@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "HisabBook (real phone, Wi-Fi)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      // Laptop's Wi-Fi IP. If the app cannot reach the server, run `ipconfig`
+      // and update this IP (it can change after reconnecting to Wi-Fi).
+      "toolArgs": ["--dart-define=BASE_URL=http://192.168.10.140:5000/api/v1"]
+    },
+    {
+      "name": "HisabBook (emulator)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "toolArgs": ["--dart-define=BASE_URL=http://10.0.2.2:5000/api/v1"]
+    }
+  ]
+}

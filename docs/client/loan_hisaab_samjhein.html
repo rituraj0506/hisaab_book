@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HisabBook – Loan ka hisaab kaise hoga</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 14mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Nirmala UI", Arial, sans-serif; color: #1c2434; font-size: 11.5pt; line-height: 1.45; margin: 0; }
+  h1 { font-size: 20pt; margin: 0 0 2px; color: #14254a; }
+  .sub { color: #5b6476; margin: 0 0 14px; }
+  h2 { font-size: 13pt; color: #fff; background: #1f3a6e; padding: 5px 10px; border-radius: 6px; margin: 16px 0 8px; break-after: avoid; }
+  p { margin: 4px 0 6px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 8px; font-size: 10.5pt; break-inside: avoid; }
+  th { background: #eef2fa; text-align: left; padding: 5px 7px; border: 1px solid #d5dcea; }
+  td { padding: 5px 7px; border: 1px solid #d5dcea; vertical-align: top; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .box { border: 1px solid #d5dcea; background: #f7f9fd; border-radius: 8px; padding: 8px 12px; margin: 6px 0 8px; break-inside: avoid; }
+  .warn { border-color: #f0c36d; background: #fff8e6; }
+  .ok { border-color: #9fd6b4; background: #effaf3; }
+  .box b.t { display: block; margin-bottom: 2px; }
+  ul { margin: 4px 0 6px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  .big { font-weight: 700; color: #14254a; }
+  .sign { margin-top: 14px; border-top: 2px solid #1f3a6e; padding-top: 10px; break-inside: avoid; }
+  .line { display: inline-block; border-bottom: 1px solid #555; width: 220px; }
+  .muted { color: #5b6476; font-size: 10pt; }
+</style>
+</head>
+<body>
+
+<h1>Loan ka hisaab kaise hoga</h1>
+<p class="sub">HisabBook app &middot; interest, kisht, charges aur penalty &mdash; examples ke saath. Kripya padh kar confirm karein ki sab aapke kaam ke hisaab se sahi hai.</p>
+
+<h2>1. Loan banate waqt kya bharna hoga</h2>
+<table>
+  <tr><th style="width:22%">Step</th><th>Kya bharenge</th></tr>
+  <tr><td><b>Loan</b></td><td>Borrower, loan amount, loan ki tareekh, loan number (Loan-1, Loan-2&hellip; apne aap)</td></tr>
+  <tr><td><b>Interest</b></td><td>Interest kaise lagega (neeche section 2), Flat ya Reducing</td></tr>
+  <tr><td><b>Charges</b></td><td>Processing fee, insurance, document charges &mdash; &#8377; ya % mein</td></tr>
+  <tr><td><b>Repayment</b></td><td>Penalty, EMI ya ek baar mein wapsi, kitni kishte, roz / hafta / mahina, pehli kisht ki tareekh</td></tr>
+</table>
+<p>Save karne se pehle poora hisaab aur har kisht ki list dikhegi.</p>
+
+<h2>2. Interest ke tarike &mdash; ek hi loan, alag hisaab</h2>
+<p>Example: <b>&#8377;1,00,000 ka loan, 12 mahine ki kishte</b>, loan 3 Dec 2026 ko diya, pehli kisht 3 Jan 2027.</p>
+<table>
+  <tr><th>Tarika</th><th class="n">Kul interest</th><th class="n">Kul wapsi</th><th class="n">Har kisht</th></tr>
+  <tr><td><b>A.</b> Loan amount pe 18% (ek baar, Flat)</td><td class="n">&#8377;18,000.00</td><td class="n">&#8377;1,18,000.00</td><td class="n">&#8377;9,833.33</td></tr>
+  <tr><td><b>B.</b> 2% har mahina, Flat</td><td class="n">&#8377;24,000.00</td><td class="n">&#8377;1,24,000.00</td><td class="n">&#8377;10,333.33</td></tr>
+  <tr><td><b>C.</b> 2% har mahina, Reducing (bank jaisa)</td><td class="n">&#8377;13,471.53</td><td class="n">&#8377;1,13,471.53</td><td class="n">&#8377;9,455.96</td></tr>
+  <tr><td><b>D.</b> Fixed interest &#8377;15,000</td><td class="n">&#8377;15,000.00</td><td class="n">&#8377;1,15,000.00</td><td class="n">&#8377;9,583.33</td></tr>
+</table>
+<ul>
+  <li><b>Flat:</b> interest poore loan amount pe lagta hai, sab kishton mein barabar baant diya jata hai. Tarika A mein har kisht = &#8377;8,333.33 principal + &#8377;1,500 interest.</li>
+  <li><b>Reducing:</b> har kisht mein interest sirf bache hue principal pe lagta hai. Kisht same rehti hai, par interest ka hissa ghatta jata hai (pehli kisht mein &#8377;2,000, doosri mein &#8377;1,850.88&hellip;). Isliye kul interest kam aata hai.</li>
+  <li><b>Paise ka hisaab:</b> 1,18,000 &divide; 12 = 9,833.333&hellip; Isliye 11 kishte &#8377;9,833.33 ki, aur <b>aakhri kisht &#8377;9,833.37</b> ki hogi, taaki kul theek &#8377;1,18,000 ho. Ek paisa bhi upar-neeche nahi.</li>
+</ul>
+<div class="box warn"><b class="t">Dhyan dein: "18% loan amount pe" aur "18% har mahina" alag hain</b>
+18% loan amount pe = poore loan ka &#8377;18,000 interest. &nbsp;18% <i>har mahina</i> = &#8377;18,000 <i>har mahine</i>, yani 12 mahine mein &#8377;2,16,000. App dono ka amount turant dikhayegi taaki galti na ho.</div>
+
+<h2>3. Kisht kab-kab</h2>
+<ul>
+  <li><b>Roz (daily):</b> kaunse din lene hain chun sakte hain, jaise Sunday chhutti.</li>
+  <li><b>Har hafte (weekly)</b> ya <b>har mahine (monthly)</b>.</li>
+  <li>31 tareekh wali monthly kisht chhote mahine mein us mahine ki <b>aakhri tareekh</b> ko aayegi (28/29 Feb, 30 Apr).</li>
+</ul>
+<div class="box"><b class="t">Example (roz ki kisht)</b>
+&#8377;10,000, 3% har mahina Flat, 60 din roz kisht &rarr; 60 din = 2 mahine &rarr; interest &#8377;600, kul &#8377;10,600.<br>
+Roz ki kisht <span class="big">&#8377;176.67</span> (aakhri kisht &#8377;176.47).<br>
+<span class="muted">Agar kuch din chhutti ho, to interest loan ki tareekh se aakhri kisht ki tareekh tak ke dinon pe lagega.</span></div>
+
+<h2>4. Charges aur haath mein kitna paisa</h2>
+<table>
+  <tr><th>Example (&#8377;1,00,000, Tarika A)</th><th class="n">Borrower ke haath mein</th><th class="n">Har kisht</th></tr>
+  <tr><td>Koi charge nahi</td><td class="n">&#8377;1,00,000</td><td class="n">&#8377;9,833.33</td></tr>
+  <tr><td>Processing fee 2.5% (&#8377;2,500) loan dete waqt kaat li</td><td class="n">&#8377;97,500</td><td class="n">&#8377;9,833.33</td></tr>
+  <tr><td>Poora interest &#8377;18,000 pehle hi le liya</td><td class="n">&#8377;82,000</td><td class="n">&#8377;8,333.33</td></tr>
+</table>
+<p class="muted">Charge kaatne ki jagah baad mein alag se bhi le sakte hain &mdash; tab wo kishton mein nahi judega, alag se collect hoga. Kishte hamesha poore loan amount pe banti hain. Charges pe na interest lagta hai na penalty.</p>
+
+<h2>5. Ek baar mein wapsi (One-time) aur Byaj wala loan</h2>
+<div class="box"><b class="t">One-time</b>
+&#8377;50,000, 2% har mahina, 3 Dec 2026 ko diya, wapsi 3 Mar 2027 (90 din)<br>
+Interest = 50,000 &times; 2% &times; 3 mahine = &#8377;3,000 &rarr; <span class="big">3 Mar 2027 ko &#8377;53,000</span>. Beech mein thoda-thoda bhi de sakte hain.<br>
+Tareekh nikal jaane ke baad interest nahi badhega, sirf penalty lagegi.</div>
+<div class="box"><b class="t">Byaj (principal khula)</b>
+&#8377;50,000, 2% har mahina &rarr; <span class="big">&#8377;1,000 byaj har mahine</span> (loan ki tareekh pe). Din ke hisaab se: 15 din = &#8377;500.<br>
+Borrower ne &#8377;20,000 principal lauta diya &rarr; ab byaj &#8377;30,000 pe = &#8377;600 har mahina. Koi fix end date nahi.</div>
+
+<h2>6. Penalty (late fee)</h2>
+<ul>
+  <li>Loan banate waqt <b>har chhooti kisht ki penalty &#8377; mein</b> set karein (0 = koi penalty nahi).</li>
+  <li>Kisht tareekh tak poori nahi bhari, to us kisht pe penalty <b>ek baar</b> judegi &mdash; roz-roz nahi badhegi.</li>
+  <li>Chahein to grace days de sakte hain (jaise 3 din baad penalty lage).</li>
+  <li>Paisa lete waqt penalty badha, kam ya maaf bhi kar sakte hain &mdash; reason likhna hoga, history mein dikhega.</li>
+</ul>
+<div class="box"><b class="t">Example</b>
+&#8377;1,000 ki kisht, penalty &#8377;20. Is mahine nahi bhari &rarr; kisht <span class="big">&#8377;1,020</span>. Agle mahine bhi chhooti &rarr; us kisht pe bhi alag &#8377;20.</div>
+
+<h2>7. Paisa aane pe kahan judega</h2>
+<p>Sabse purani baaki kisht pehle. Har kisht mein pehle <b>penalty</b>, phir <b>interest</b>, phir <b>principal</b>. Bacha paisa agli kisht mein.</p>
+<div class="box"><b class="t">Example (Tarika A ki kisht &#8377;9,833.33 = interest &#8377;1,500 + principal &#8377;8,333.33, penalty &#8377;500)</b>
+2 Jan: &#8377;5,000 diye &rarr; interest &#8377;1,500 + principal &#8377;3,500. Kisht mein &#8377;4,833.33 baaki.<br>
+Tareekh nikal gayi &rarr; &#8377;500 penalty judi.<br>
+10 Jan: &#8377;6,000 diye &rarr; penalty &#8377;500 + principal &#8377;4,833.33 &rarr; kisht poori. Bache <b>&#8377;666.67</b> agli kisht mein.</div>
+
+<h2>8. Zaroori niyam</h2>
+<ul>
+  <li>Loan save hone ke baad <b>edit ya delete nahi hoga</b> (hisaab safe rahe). Galat loan ban gaya to pehli kisht aane se pehle <b>Cancel</b> karke naya banayein; cancelled loan history mein dikhega, kisi total mein nahi judega.</li>
+  <li>Jaldi paisa (advance) aaya to agli kishton mein judega. Loan jaldi band karne pe bache interest pe discount de sakte hain.</li>
+  <li>Kul baaki se zyada paisa nahi liya jayega.</li>
+  <li>Galat entry hua payment: sirf aakhri payment, 7 din ke andar, reason ke saath undo ho sakta hai.</li>
+</ul>
+
+<h2>9. Kamai (Revenue / Profit) kaise ginegi</h2>
+<p><b>Principal kamai nahi hai</b> &mdash; wo aapka hi paisa wapas aa raha hai. Kamai sirf ye hai:
+<b>interest + charges (processing fee waghera) + penalty</b>, jo asal mein haath mein aaya. Jis mahine paisa aaya, usi mahine ki kamai. Maaf kiya hua interest/penalty kamai nahi.</p>
+<table>
+  <tr><th>Tareekh</th><th>Kya hua (Tarika A ka loan)</th><th class="n">Kamai</th></tr>
+  <tr><td>3 Dec 2026</td><td>Loan diya, processing fee &#8377;2,500 kaati</td><td class="n">Dec: &#8377;2,500</td></tr>
+  <tr><td>3 Jan 2027</td><td>Kisht &#8377;9,833.33 aayi = interest &#8377;1,500 + principal &#8377;8,333.33</td><td class="n">Jan: &#8377;1,500</td></tr>
+  <tr><td>10 Jan 2027</td><td>Penalty &#8377;500 aayi</td><td class="n">Jan: +&#8377;500 = &#8377;2,000</td></tr>
+  <tr><td colspan="2">Poora loan bhar diya to kul kamai</td><td class="n">&#8377;20,500 + penalty</td></tr>
+</table>
+<div class="box"><b class="t">Har mahine 2 number dikhenge</b>
+<b>Kamai</b> = is mahine jo sach mein aaya. &nbsp;<b>Expected kamai (~)</b> = jo aaya + is mahine ki baaki kishton ka interest jo abhi aana hai.<br>
+Example: January mein 3 kishton ka interest &#8377;1,500 + &#8377;2,000 + &#8377;600 = &#8377;4,100 aana hai. Do kishte aa gayi (&#8377;1,500 + &#8377;600) &rarr; <span class="big">Kamai &#8377;2,100</span>, Expected &#8377;4,100.<br>
+<span class="muted">Mahina aur saal dono ka graph; bar dabane pe interest / charges / penalty alag-alag dikhega.</span></div>
+
+<h2>10. Portfolio at Risk (PAR) &mdash; kitna paisa phansa hai</h2>
+<ul>
+  <li><b>Loan book</b> = sabhi chalu loans mein borrowers pe kul kitna baaki hai.</li>
+  <li>Loan kitne din late hai = <b>sabse purani na bhari kisht ki tareekh se aaj tak</b> ke din.</li>
+  <li><b>PAR 30+</b> = jo loans 30 din se zyada late hain, unka <b>poora baaki</b> &divide; loan book &times; 100. Isi tarah PAR 1+ aur PAR 90+.</li>
+</ul>
+<table>
+  <tr><th>Loan</th><th class="n">Baaki</th><th class="n">Kitne din late</th></tr>
+  <tr><td>L1</td><td class="n">&#8377;4,00,000</td><td class="n">late nahi</td></tr>
+  <tr><td>L2</td><td class="n">&#8377;3,00,000</td><td class="n">10 din</td></tr>
+  <tr><td>L3</td><td class="n">&#8377;2,00,000</td><td class="n">45 din</td></tr>
+  <tr><td>L4</td><td class="n">&#8377;1,00,000</td><td class="n">100 din</td></tr>
+  <tr><th>Loan book</th><th class="n">&#8377;10,00,000</th><th></th></tr>
+</table>
+<div class="box ok"><b class="t">Nateeja</b>
+PAR 1+ = (3 + 2 + 1) lakh &divide; 10 lakh = <span class="big">60%</span> &nbsp;&middot;&nbsp;
+PAR 30+ = (2 + 1) &divide; 10 = <span class="big">30%</span> &nbsp;&middot;&nbsp;
+PAR 90+ = 1 &divide; 10 = <span class="big">10%</span><br>
+Saath mein din ke hisaab se list: late nahi, 1&ndash;30, 31&ndash;60, 61&ndash;90, 91&ndash;180, 180+ din &mdash; har group mein kitne loan, kitna overdue, kitna baaki.<br>
+<span class="muted">Aaj due kisht abhi late nahi maani jayegi; kal se 1 din late.</span></div>
+
+<div class="sign">
+  <b>Aapki manzoori</b><br>
+  &#9744; Sab sahi hai &nbsp;&nbsp;&nbsp; &#9744; Badlav chahiye: <span class="line"></span><br><br>
+  Naam: <span class="line"></span> &nbsp;&nbsp; Tareekh: <span class="line" style="width:120px"></span>
+</div>
+
+</body>
+</html>

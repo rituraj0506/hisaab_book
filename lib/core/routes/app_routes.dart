@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/auth/presentation/pages/register_page.dart';
+import '../../features/borrowers/data/models/borrower_model.dart';
+import '../../features/borrowers/domain/borrowers_repository.dart';
+import '../../features/borrowers/presentation/cubits/borrower_form_cubit.dart';
+import '../../features/borrowers/presentation/cubits/borrower_profile_cubit.dart';
+import '../../features/borrowers/presentation/cubits/borrowers_cubit.dart';
+import '../../features/borrowers/presentation/cubits/deleted_borrowers_cubit.dart';
+import '../../features/borrowers/presentation/pages/borrower_form_page.dart';
+import '../../features/borrowers/presentation/pages/borrower_profile_page.dart';
+import '../../features/borrowers/presentation/pages/deleted_borrowers_page.dart';
+import '../../features/collections/data/models/collection_models.dart';
+import '../../features/collections/domain/collections_repository.dart';
+import '../../features/collections/presentation/cubits/collections_cubit.dart';
+import '../../features/collections/presentation/pages/collections_page.dart';
+import '../../features/dashboard/domain/dashboard_repository.dart';
+import '../../features/dashboard/presentation/cubits/dashboard_cubit.dart';
+import '../../features/dashboard/presentation/pages/home_page.dart';
+import '../../features/loans/domain/loans_repository.dart';
+import '../../features/loans/data/models/loan_preview.dart';
+import '../../features/loans/presentation/cubits/create_loan_cubit.dart';
+import '../../features/loans/presentation/cubits/loan_details_cubit.dart';
+import '../../features/loans/presentation/cubits/loans_list_cubit.dart';
+import '../../features/loans/presentation/pages/create_loan_page.dart';
+import '../../features/loans/presentation/pages/loan_details_page.dart';
+import '../../features/reports/domain/reports_repository.dart';
+import '../../features/reports/presentation/cubits/par_cubit.dart';
+import '../../features/reports/presentation/cubits/reports_cubit.dart';
+import '../../features/reports/presentation/pages/report_pdf_page.dart';
+import '../../features/reports/data/models/statement_models.dart';
+import '../../features/auth/presentation/cubits/auth_cubit.dart';
+
+/// Route names and the page (with its cubits) each one opens.
+class AppRoutes {
+  AppRoutes._();
+
+  static const login = '/login';
+  static const register = '/register';
+  static const home = '/home';
+  static const addBorrower = '/borrowers/add';
+  static const editBorrower = '/borrowers/edit';
+  static const borrowerProfile = '/borrowers/profile';
+  static const deletedBorrowers = '/borrowers/deleted';
+  static const createLoan = '/loans/create';
+  static const loanDetails = '/loans/details';
+  static const collections = '/collections';
+  static const reportPdf = '/reports/pdf';
+
+  static Route<dynamic> onGenerateRoute(RouteSettings settings) {
+    final args = settings.arguments;
+    final Widget page = switch (settings.name) {
+      login => const LoginPage(),
+      register => const RegisterPage(),
+      home => MultiBlocProvider(
+        providers: [
+          BlocProvider(
+            create: (c) =>
+                DashboardCubit(c.read<DashboardRepository>())..load(),
+          ),
+          BlocProvider(
+            create: (c) =>
+                BorrowersCubit(c.read<BorrowersRepository>())..load(),
+          ),
+          BlocProvider(
+            create: (c) => LoansListCubit(c.read<LoansRepository>())..load(),
+          ),
+          BlocProvider(
+            create: (c) => ReportsCubit(c.read<ReportsRepository>())..load(),
+          ),
+          BlocProvider(create: (c) => ParCubit(c.read<ReportsRepository>())),
+        ],
+        child: const HomePage(),
+      ),
+      addBorrower => BlocProvider(
+        create: (c) => BorrowerFormCubit(c.read<BorrowersRepository>()),
+        child: const BorrowerFormPage(),
+      ),
+      editBorrower => BlocProvider(
+        create: (c) => BorrowerFormCubit(c.read<BorrowersRepository>()),
+        child: BorrowerFormPage(initial: args! as BorrowerModel),
+      ),
+      borrowerProfile => BlocProvider(
+        create: (c) => BorrowerProfileCubit(
+          c.read<BorrowersRepository>(),
+          args! as BorrowerModel,
+        )..load(),
+        child: const BorrowerProfilePage(),
+      ),
+      deletedBorrowers => BlocProvider(
+        create: (c) =>
+            DeletedBorrowersCubit(c.read<BorrowersRepository>())..load(),
+        child: const DeletedBorrowersPage(),
+      ),
+      createLoan => BlocProvider(
+        create: (c) => CreateLoanCubit(
+          c.read<LoansRepository>(),
+          borrower: args as BorrowerModel?,
+        )..init(),
+        child: const CreateLoanPage(),
+      ),
+      loanDetails => BlocProvider(
+        create: (c) =>
+            LoanDetailsCubit(c.read<LoansRepository>(), args! as LoanPreview)
+              ..load(),
+        child: const LoanDetailsPage(),
+      ),
+      collections => BlocProvider(
+        create: (c) => CollectionsCubit(
+          c.read<CollectionsRepository>(),
+          view: args as CollectionView? ?? CollectionView.today,
+        )..load(),
+        child: const CollectionsPage(),
+      ),
+      reportPdf => Builder(
+        builder: (context) => ReportPdfPage(
+          lender:
+              context.read<AuthCubit>().state.user?.displayName ?? 'HisabBook',
+          initialType: args as ReportType? ?? ReportType.collection,
+        ),
+      ),
+      _ => const Scaffold(body: Center(child: Text('Page not found'))),
+    };
+    return MaterialPageRoute(builder: (_) => page, settings: settings);
+  }
+}

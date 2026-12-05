@@ -1,0 +1,18 @@
+import '../data/models/kamai_models.dart';
+import '../data/models/par_models.dart';
+import '../data/models/statement_models.dart';
+
+abstract class ReportsRepository {
+  /// Kamai bars: 12 months of [year] (default this year), or one per year.
+  Future<KamaiReport> kamai({required KamaiPeriod period, int? year});
+
+  /// Portfolio at Risk. [bucket] / [search] narrow only the list of loans.
+  Future<ParReport> par({String? bucket, String search = ''});
+
+  /// Rows for a report PDF ([from] / [to] for expected, collection and lent).
+  Future<ReportStatement> statement(
+    ReportType type, {
+    DateTime? from,
+    DateTime? to,
+  });
+}

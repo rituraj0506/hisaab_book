@@ -1,0 +1,119 @@
+const Borrower = require('./borrower.model');
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const LIVE = { archivedAt: null };
+const DELETED = { archivedAt: { $ne: null } };
+
+/** $push that keeps only the newest HISTORY_LIMIT entries. */
+const pushHistory = (entry) => ({
+  history: { $each: [entry], $slice: -Borrower.HISTORY_LIMIT },
+});
+
+// Every query here takes ownerId, so one lender can never reach another's borrowers.
+const borrowerRepository = {
+  create(ownerId, data) {
+    return Borrower.create({ ...data, ownerId });
+  },
+
+  /** Ids of this owner's borrowers (deleted ones too) whose name or mobile contains `text`. */
+  async idsMatching(ownerId, text) {
+    const pattern = new RegExp(escapeRegex(text), 'i');
+    const rows = await Borrower.find({ ownerId, $or: [{ name: pattern }, { mobile: pattern }] })
+      .select('_id')
+      .limit(500)
+      .lean();
+    return rows.map((r) => r._id);
+  },
+
+  /** A live (not deleted) borrower, with its history. */
+  findOne(ownerId, borrowerId) {
+    return Borrower.findOne({ _id: borrowerId, ownerId, ...LIVE }).lean();
+  },
+
+  findDeleted(ownerId, borrowerId) {
+    return Borrower.findOne({ _id: borrowerId, ownerId, ...DELETED }).lean();
+  },
+
+  /**
+   * A deleted borrower that looks like the same person:
+   * Aadhaar or PAN first (certain), then mobile (likely).
+   * Returns { borrower, matchedBy } or null.
+   */
+  async findDeletedMatch(ownerId, { aadhaar, pan, mobile }) {
+    const checks = [
+      ['aadhaar', aadhaar],
+      ['pan', pan],
+      ['mobile', mobile],
+    ];
+    for (const [field, value] of checks) {
+      if (!value) continue;
+      const borrower = await Borrower.findOne({ ownerId, [field]: value, ...DELETED })
+        .sort({ archivedAt: -1 })
+        .select('-history')
+        .lean();
+      if (borrower) return { borrower, matchedBy: field };
+    }
+    return null;
+  },
+
+  /** Newest first. Returns limit + 1 rows so the caller knows if there is a next page. */
+  list(ownerId, { search, limit, cursor, status = 'active' }) {
+    const filter = { ownerId, ...(status === 'deleted' ? DELETED : LIVE) };
+    if (cursor) filter._id = { $lt: cursor };
+    if (search) {
+      const pattern = new RegExp(escapeRegex(search), 'i');
+      filter.$or = [{ name: pattern }, { mobile: pattern }, { 'address.city': pattern }];
+    }
+    return Borrower.find(filter)
+      .sort({ _id: -1 })
+      .limit(limit + 1)
+      .select('-history')
+      .lean();
+  },
+
+  update(ownerId, borrowerId, { set, unset, history }) {
+    return Borrower.findOneAndUpdate(
+      { _id: borrowerId, ownerId, ...LIVE },
+      buildUpdate({ set, unset, history }),
+      { returnDocument: 'after', runValidators: true },
+    ).lean();
+  },
+
+  /** Hide the borrower (has loan history). Only a live borrower can be archived. */
+  archive(ownerId, borrowerId) {
+    return Borrower.findOneAndUpdate(
+      { _id: borrowerId, ownerId, ...LIVE },
+      {
+        $set: { archivedAt: new Date() },
+        $push: pushHistory({ action: 'deleted', at: new Date() }),
+      },
+      { returnDocument: 'after' },
+    ).lean();
+  },
+
+  /** Erase a borrower who never had a loan (added by mistake). */
+  async hardDelete(ownerId, borrowerId) {
+    const res = await Borrower.deleteOne({ _id: borrowerId, ownerId, ...LIVE });
+    return res.deletedCount === 1;
+  },
+
+  /** Bring a deleted borrower back, applying any changed details at the same time. */
+  restore(ownerId, borrowerId, { set, unset, history }) {
+    return Borrower.findOneAndUpdate(
+      { _id: borrowerId, ownerId, ...DELETED },
+      buildUpdate({ set: { ...set, archivedAt: null }, unset, history }),
+      { returnDocument: 'after', runValidators: true },
+    ).lean();
+  },
+};
+
+function buildUpdate({ set, unset, history }) {
+  const update = {};
+  if (set && Object.keys(set).length) update.$set = set;
+  if (unset && Object.keys(unset).length) update.$unset = unset;
+  if (history) update.$push = pushHistory(history);
+  return update;
+}
+
+module.exports = borrowerRepository;

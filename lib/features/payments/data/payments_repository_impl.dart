@@ -1,0 +1,155 @@
+import '../../../core/network/api_end_point.dart';
+import '../../../core/network/dio_client.dart';
+import '../../loans/data/models/loan_draft.dart';
+import '../../loans/data/models/loan_preview.dart';
+import '../domain/payments_repository.dart';
+import 'models/payment_models.dart';
+
+/// Payments always use the real API (never sample data): it is money.
+class PaymentsRepositoryImpl implements PaymentsRepository {
+  PaymentsRepositoryImpl(this._client);
+
+  final DioClient _client;
+
+  Map<String, dynamic> _data(dynamic body) =>
+      (body as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+
+  @override
+  Future<PaymentPreview> previewPayment(
+    String loanId, {
+    required double amount,
+    required DateTime date,
+  }) async {
+    final body = await _client.post(
+      ApiEndPoint.paymentPreview(loanId),
+      data: {'amount': amount, 'date': LoanDraft.ymd(date)},
+    );
+    return PaymentPreview.fromJson(
+      _data(body)['preview'] as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<PaymentResult> collectPayment(
+    String loanId, {
+    required double amount,
+    required DateTime date,
+    required PaymentMode mode,
+    String? note,
+    required String idempotencyKey,
+  }) async {
+    final trimmed = note?.trim();
+    final body = await _client.post(
+      ApiEndPoint.loanPayments(loanId),
+      data: {
+        'amount': amount,
+        'date': LoanDraft.ymd(date),
+        'mode': mode.name,
+        if (trimmed != null && trimmed.isNotEmpty) 'note': trimmed,
+      },
+      headers: {'Idempotency-Key': idempotencyKey},
+    );
+    final data = _data(body);
+    return (
+      payment: LedgerEntry.fromJson(data['payment'] as Map<String, dynamic>),
+      loan: LoanPreview.fromJson(data['loan'] as Map<String, dynamic>),
+    );
+  }
+
+  @override
+  Future<LoanPreview> undoPayment(
+    String loanId,
+    String paymentId, {
+    required String reason,
+  }) async {
+    final body = await _client.post(
+      ApiEndPoint.paymentUndo(loanId, paymentId),
+      data: {'reason': reason.trim()},
+    );
+    return LoanPreview.fromJson(_data(body)['loan'] as Map<String, dynamic>);
+  }
+
+  @override
+  Future<LoanPreview> adjustPenalty(
+    String loanId, {
+    required PenaltyAction action,
+    required double amount,
+    int? kishtNo,
+    required String reason,
+  }) async {
+    final body = await _client.post(
+      ApiEndPoint.loanPenalties(loanId),
+      data: {
+        'action': action.name,
+        'amount': amount,
+        'kishtNo': ?kishtNo,
+        'reason': reason.trim(),
+      },
+    );
+    return LoanPreview.fromJson(_data(body)['loan'] as Map<String, dynamic>);
+  }
+
+  @override
+  Future<SettlementQuote> settlementQuote(
+    String loanId, {
+    required DateTime date,
+  }) async {
+    final body = await _client.get<Map<String, dynamic>>(
+      ApiEndPoint.loanSettlement(loanId),
+      query: {'date': LoanDraft.ymd(date)},
+    );
+    return SettlementQuote.fromJson(
+      _data(body)['settlement'] as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<PaymentResult> settleLoan(
+    String loanId, {
+    required DateTime date,
+    required double discount,
+    required PaymentMode mode,
+    String? note,
+    required String idempotencyKey,
+  }) async {
+    final trimmed = note?.trim();
+    final body = await _client.post(
+      ApiEndPoint.loanSettle(loanId),
+      data: {
+        'date': LoanDraft.ymd(date),
+        'discount': discount,
+        'mode': mode.name,
+        if (trimmed != null && trimmed.isNotEmpty) 'note': trimmed,
+      },
+      headers: {'Idempotency-Key': idempotencyKey},
+    );
+    final data = _data(body);
+    return (
+      payment: LedgerEntry.fromJson(data['payment'] as Map<String, dynamic>),
+      loan: LoanPreview.fromJson(data['loan'] as Map<String, dynamic>),
+    );
+  }
+
+  @override
+  Future<LoanPreview> cancelLoan(
+    String loanId, {
+    required String reason,
+  }) async {
+    final body = await _client.post(
+      ApiEndPoint.loanCancel(loanId),
+      data: {'reason': reason.trim()},
+    );
+    return LoanPreview.fromJson(_data(body)['loan'] as Map<String, dynamic>);
+  }
+
+  @override
+  Future<List<LedgerEntry>> history(String loanId) async {
+    final body = await _client.get<Map<String, dynamic>>(
+      ApiEndPoint.loanTransactions(loanId),
+    );
+    return [
+      for (final t in _data(body)['items'] as List)
+        LedgerEntry.fromJson(t as Map<String, dynamic>),
+    ];
+  }
+}

@@ -1,0 +1,191 @@
+/**
+ * Kamai (revenue / profit), tracker section 3.9 and decision P12: counted when the money comes
+ * in (cash basis). Principal is never kamai. Kamai = interest + charges + penalty collected.
+ *
+ * Where it comes from:
+ *  - payments in the ledger (not undone): their interest / byaj, charges and penalty parts,
+ *    in the month of the payment date (edge cases 28, 29);
+ *  - the loan date: charges cut from the payout and upfront interest (collected right then);
+ *  - cancelled loans never count (edge case 30). A settle discount is not kamai (never received).
+ *
+ * "Expected" (current month only) = kamai so far this month + interest / byaj of kishte due
+ * this month that is still unpaid.
+ */
+const mongoose = require('mongoose');
+const Loan = require('../loans/loan.model');
+const Transaction = require('../transactions/transaction.model');
+const { LOAN_STATUS } = require('../../constants/loan_status');
+const { todayInIndia } = require('../loans/loan.validation');
+const { byajTerms } = require('../loans/loan.penalty');
+const { byajOwedPaise, formatDate } = require('../loans/loan.service');
+const { LOAN_KIND, byajDueDates, byajAccruedPaise } = require('../loans/engine');
+
+const PERIOD = Object.freeze({ MONTH: 'month', YEAR: 'year' });
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const toRupees = (paise) => paise / 100;
+const emptyParts = () => ({ interestPaise: 0, chargesPaise: 0, penaltyPaise: 0 });
+const lastDayOfMonth = (ym) => {
+  const [y, m] = ym.split('-').map(Number);
+  return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+
+/** Map "YYYY-MM" -> parts collected from payments dated `from` … `to`. */
+async function paymentKamaiByMonth(ownerId, from, to) {
+  const rows = await Transaction.aggregate([
+    {
+      $match: {
+        ownerId: new mongoose.Types.ObjectId(String(ownerId)),
+        type: Transaction.TRANSACTION_TYPE.PAYMENT,
+        reversedAt: null,
+        date: { $gte: new Date(`${from}T00:00:00Z`), $lte: new Date(`${to}T00:00:00Z`) },
+      },
+    },
+    {
+      $group: {
+        _id: { $dateToString: { format: '%Y-%m', date: '$date' } },
+        interestPaise: { $sum: { $ifNull: ['$allocation.interestPaise', 0] } },
+        chargesPaise: { $sum: { $ifNull: ['$allocation.chargesPaise', 0] } },
+        penaltyPaise: { $sum: { $ifNull: ['$allocation.penaltyPaise', 0] } },
+      },
+    },
+  ]);
+  return new Map(rows.map((r) => [r._id, r]));
+}
+
+/** Loans (not cancelled) given `from` … `to`: what was kept back at payout, by month. */
+async function payoutKamaiByMonth(ownerId, from, to) {
+  const loans = await Loan.find({
+    ownerId,
+    status: { $ne: LOAN_STATUS.CANCELLED },
+    startDate: { $gte: new Date(`${from}T00:00:00Z`), $lte: new Date(`${to}T00:00:00Z`) },
+  })
+    .select('startDate principalPaise payoutPaise upfrontInterestPaise')
+    .lean();
+  const byMonth = new Map();
+  for (const l of loans) {
+    const upfront = l.upfrontInterestPaise ?? 0;
+    const kept = l.principalPaise - (l.payoutPaise ?? l.principalPaise);
+    const key = formatDate(l.startDate).slice(0, 7);
+    const parts = byMonth.get(key) ?? emptyParts();
+    parts.interestPaise += upfront;
+    parts.chargesPaise += Math.max(0, kept - upfront);
+    byMonth.set(key, parts);
+  }
+  return byMonth;
+}
+
+/** Interest / byaj of kishte due in `ym` that is still unpaid today (open loans). */
+async function unpaidDueInMonth(ownerId, ym) {
+  const from = `${ym}-01`;
+  const to = lastDayOfMonth(ym);
+  const loans = await Loan.find({ ownerId, status: LOAN_STATUS.ACTIVE }).lean();
+  let paise = 0;
+  for (const loan of loans) {
+    if ((loan.kind ?? LOAN_KIND.BYAJ) === LOAN_KIND.BYAJ) {
+      const terms = byajTerms(loan);
+      const dues = byajDueDates(terms.startOn, to);
+      dues.forEach((d, i) => {
+        if (d < from) return;
+        const prev = i === 0 ? terms.startOn : dues[i - 1];
+        const monthByaj = byajAccruedPaise(terms, d) - byajAccruedPaise(terms, prev);
+        paise += Math.max(0, Math.min(monthByaj, byajOwedPaise(loan, d)));
+      });
+      continue;
+    }
+    for (const k of loan.installments ?? []) {
+      const on = formatDate(k.dueOn);
+      if (on < from || on > to) continue;
+      paise += Math.max(
+        0,
+        k.interestPaise - (k.interestPaidPaise ?? 0) - (k.interestWaivedPaise ?? 0),
+      );
+    }
+  }
+  return paise;
+}
+
+function bar(key, label, from, to, parts, { today, expectedExtraPaise = null }) {
+  const totalPaise = parts.interestPaise + parts.chargesPaise + parts.penaltyPaise;
+  const current = from <= today && today <= to;
+  return {
+    key,
+    label,
+    from,
+    to,
+    current,
+    future: from > today,
+    interest: toRupees(parts.interestPaise),
+    charges: toRupees(parts.chargesPaise),
+    penalty: toRupees(parts.penaltyPaise),
+    total: toRupees(totalPaise),
+    // Only the bar holding today: what it would be if this month's kishte are all paid.
+    expected: current && expectedExtraPaise !== null ? toRupees(totalPaise + expectedExtraPaise) : null,
+  };
+}
+
+const add = (a, b) => ({
+  interestPaise: a.interestPaise + (b?.interestPaise ?? 0),
+  chargesPaise: a.chargesPaise + (b?.chargesPaise ?? 0),
+  penaltyPaise: a.penaltyPaise + (b?.penaltyPaise ?? 0),
+});
+
+/** First year with a loan (not cancelled), or this year. */
+async function firstYear(ownerId, thisYear) {
+  const first = await Loan.findOne({ ownerId, status: { $ne: LOAN_STATUS.CANCELLED } })
+    .sort({ startDate: 1 })
+    .select('startDate')
+    .lean();
+  return first ? Math.min(thisYear, Number(formatDate(first.startDate).slice(0, 4))) : thisYear;
+}
+
+/**
+ * GET /reports/kamai?period=month&year=2027 → 12 month bars of that year.
+ * GET /reports/kamai?period=year → one bar per year, first loan year to this year.
+ */
+async function getKamai(ownerId, { period, year }) {
+  const today = todayInIndia();
+  const thisYear = Number(today.slice(0, 4));
+  const startYear = await firstYear(ownerId, thisYear);
+  const fromYear = period === PERIOD.MONTH ? (year ?? thisYear) : startYear;
+  const toYear = period === PERIOD.MONTH ? (year ?? thisYear) : thisYear;
+  const from = `${fromYear}-01-01`;
+  const to = `${toYear}-12-31`;
+
+  const [payments, payouts] = await Promise.all([
+    paymentKamaiByMonth(ownerId, from, to),
+    payoutKamaiByMonth(ownerId, from, to),
+  ]);
+  const monthParts = (ym) => add(add(emptyParts(), payments.get(ym)), payouts.get(ym));
+  const thisMonth = today.slice(0, 7);
+  const extra = fromYear <= thisYear && thisYear <= toYear ? await unpaidDueInMonth(ownerId, thisMonth) : null;
+
+  const bars = [];
+  if (period === PERIOD.MONTH) {
+    for (let m = 1; m <= 12; m += 1) {
+      const ym = `${fromYear}-${String(m).padStart(2, '0')}`;
+      bars.push(bar(ym, MONTH_NAMES[m - 1], `${ym}-01`, lastDayOfMonth(ym), monthParts(ym), {
+        today,
+        expectedExtraPaise: extra,
+      }));
+    }
+  } else {
+    for (let y = fromYear; y <= toYear; y += 1) {
+      let parts = emptyParts();
+      for (let m = 1; m <= 12; m += 1) parts = add(parts, monthParts(`${y}-${String(m).padStart(2, '0')}`));
+      bars.push(bar(String(y), String(y), `${y}-01-01`, `${y}-12-31`, parts, { today, expectedExtraPaise: extra }));
+    }
+  }
+
+  const sum = (field) => Math.round(bars.reduce((t, b) => t + b[field] * 100, 0)) / 100;
+  return {
+    asOf: today,
+    period,
+    year: period === PERIOD.MONTH ? fromYear : null,
+    years: { first: startYear, last: thisYear },
+    bars,
+    total: { interest: sum('interest'), charges: sum('charges'), penalty: sum('penalty'), total: sum('total') },
+  };
+}
+
+module.exports = { PERIOD, getKamai };
