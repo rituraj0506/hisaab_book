@@ -78,6 +78,7 @@ class CollectionItem extends Equatable {
     this.upcomingCount = 0,
     this.upcomingFrom,
     this.charges = 0,
+    this.penalty = 0,
     this.collectNow = 0,
   });
 
@@ -95,6 +96,7 @@ class CollectionItem extends Equatable {
       upcomingCount: _int(upcoming['count']),
       upcomingFrom: _date(upcoming['nextDueOn']),
       charges: _num(j['charges']),
+      penalty: _num(j['penalty']),
       collectNow: _num(j['collectNow']),
     );
   }
@@ -111,6 +113,9 @@ class CollectionItem extends Equatable {
   /// Charges not paid yet (taken first from any payment, P13).
   final double charges;
 
+  /// Penalty still to collect, shown apart and never in [collectNow] (owner, 6 Dec 2026).
+  final double penalty;
+
   /// Charges + late + due today: what to take now to be up to date.
   final double collectNow;
 
@@ -125,6 +130,7 @@ class CollectionItem extends Equatable {
     upcomingCount,
     upcomingFrom,
     charges,
+    penalty,
     collectNow,
   ];
 }

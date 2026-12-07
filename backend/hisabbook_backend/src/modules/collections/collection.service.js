@@ -81,12 +81,15 @@ function collectionRow(loan, today, until) {
   const overduePaise = Math.round(summary.overdueAmount * 100);
   // Byaj loans have no charges left to take (they are cut at payout); P13 for the others.
   const chargesPaise = kind === LOAN_KIND.BYAJ ? 0 : loan.pendingChargesPaise ?? 0;
+  // Penalty is shown apart and collected on its own (owner, 6 Dec 2026), never in "collect now".
+  const penaltyPaise = Math.round((summary.penaltyLeft ?? 0) * 100);
   return {
     loan: summary,
     overdue: { amountPaise: overduePaise, count: summary.overdueCount, days: summary.daysOverdue },
     dueToday,
     upcoming,
     chargesPaise,
+    penaltyPaise,
     collectNowPaise: chargesPaise + overduePaise + dueToday.amountPaise,
   };
 }
@@ -159,6 +162,7 @@ function toItem(row) {
       nextDueOn: row.upcoming.nextDueOn,
     },
     charges: toRupees(row.chargesPaise),
+    penalty: toRupees(row.penaltyPaise),
     collectNow: toRupees(row.collectNowPaise),
   };
 }

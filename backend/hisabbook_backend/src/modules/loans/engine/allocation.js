@@ -1,16 +1,37 @@
 /**
- * Where a payment goes (pure functions). Tracker section 3.7:
- * charges still to collect first (owner, P13), then the oldest unpaid kisht —
- * inside a kisht penalty → interest → principal — and the rest to the next kisht.
- * Byaj loans: charges → penalty → byaj up to the payment date → principal.
- * Paying more than is due is refused (never kept silently).
+ * Where a payment goes (pure functions). Every payment has a purpose (owner, 6 Dec 2026 —
+ * penalty is kept apart from the kisht so borrowers are never confused):
+ *  - 'kisht'   (default): charges still to collect (P13) → oldest unpaid kisht interest →
+ *              principal → next kisht. Never touches penalty.
+ *  - 'penalty': penalty only, oldest kisht's penalty first; any part of it.
+ *  - 'all'     (settling early): charges → per kisht penalty → interest → principal.
+ * Byaj loans: 'kisht' = charges → byaj up to the payment date → principal; 'penalty' = penalty;
+ * 'all' = charges → penalty → byaj → principal.
+ * Paying more than is due for the purpose is refused (never kept silently).
  */
 const ApiError = require('../../../utils/ApiError');
 
-const tooMuch = (duePaise) =>
-  ApiError.badRequest(
-    `This is more than what is due (₹${(duePaise / 100).toFixed(2)}). Enter ₹${(duePaise / 100).toFixed(2)} or less.`,
+const PURPOSE = Object.freeze({ KISHT: 'kisht', PENALTY: 'penalty', ALL: 'all' });
+
+const rupees = (paise) => `₹${(paise / 100).toFixed(2)}`;
+
+function tooMuch(duePaise, purpose = PURPOSE.ALL) {
+  if (purpose === PURPOSE.PENALTY) {
+    return ApiError.badRequest(
+      duePaise > 0
+        ? `Penalty left is ${rupees(duePaise)}. Enter ${rupees(duePaise)} or less.`
+        : 'There is no penalty to pay on this loan.',
+    );
+  }
+  if (purpose === PURPOSE.KISHT) {
+    return ApiError.badRequest(
+      `This is more than the kishte still due (${rupees(duePaise)}). Enter ${rupees(duePaise)} or less. Penalty is paid separately.`,
+    );
+  }
+  return ApiError.badRequest(
+    `This is more than what is due (${rupees(duePaise)}). Enter ${rupees(duePaise)} or less.`,
   );
+}
 
 const left = (k) => ({
   // Never below 0: a waived penalty can later vanish (paid in time after all, P6).
@@ -27,13 +48,37 @@ function scheduleDuePaise({ installments, pendingChargesPaise = 0 }) {
   }, pendingChargesPaise);
 }
 
+/** Kishte (interest + principal) and penalty still owed, in paise. */
+function scheduleParts({ installments, pendingChargesPaise = 0 }) {
+  let kishtePaise = 0;
+  let penaltyPaise = 0;
+  for (const k of installments) {
+    const l = left(k);
+    kishtePaise += l.interest + l.principal;
+    penaltyPaise += l.penalty;
+  }
+  return { chargesPaise: pendingChargesPaise, kishtePaise, penaltyPaise };
+}
+
+/** The most a payment of this purpose can be. */
+function limitFor(parts, purpose) {
+  if (purpose === PURPOSE.PENALTY) return parts.penaltyPaise;
+  if (purpose === PURPOSE.KISHT) return parts.chargesPaise + parts.kishtePaise;
+  return parts.chargesPaise + parts.kishtePaise + parts.penaltyPaise;
+}
+
 /**
- * Splits `amountPaise` over an EMI / one-time loan.
- * Returns { chargesPaise, penaltyPaise, interestPaise, principalPaise, kishte: [{ no, ... }] }.
+ * Splits `amountPaise` over an EMI / one-time loan for a purpose (see top of file).
+ * Returns { chargesPaise, penaltyPaise, interestPaise, principalPaise, kishte: [{ no, ... }],
+ *   closesLoan, duePaise (most this purpose can take) }.
  */
-function allocateSchedulePayment({ installments, pendingChargesPaise = 0 }, amountPaise) {
-  const due = scheduleDuePaise({ installments, pendingChargesPaise });
-  if (amountPaise > due) throw tooMuch(due);
+function allocateSchedulePayment({ installments, pendingChargesPaise = 0 }, amountPaise, purpose = PURPOSE.KISHT) {
+  const parts = scheduleParts({ installments, pendingChargesPaise });
+  const due = limitFor(parts, purpose);
+  if (amountPaise > due || (purpose === PURPOSE.PENALTY && due === 0)) throw tooMuch(due, purpose);
+  const everything = limitFor(parts, PURPOSE.ALL);
+  const withPenalty = purpose !== PURPOSE.KISHT;
+  const withKisht = purpose !== PURPOSE.PENALTY;
 
   let rest = amountPaise;
   const take = (available) => {
@@ -42,16 +87,16 @@ function allocateSchedulePayment({ installments, pendingChargesPaise = 0 }, amou
     return used;
   };
 
-  const chargesPaise = take(pendingChargesPaise);
+  const chargesPaise = withKisht ? take(pendingChargesPaise) : 0;
   const kishte = [];
   for (const k of [...installments].sort((a, b) => a.no - b.no)) {
     if (rest === 0) break;
     const l = left(k);
     const part = {
       no: k.no,
-      penaltyPaise: take(l.penalty),
-      interestPaise: take(l.interest),
-      principalPaise: take(l.principal),
+      penaltyPaise: withPenalty ? take(l.penalty) : 0,
+      interestPaise: withKisht ? take(l.interest) : 0,
+      principalPaise: withKisht ? take(l.principal) : 0,
     };
     if (part.penaltyPaise + part.interestPaise + part.principalPaise > 0) kishte.push(part);
   }
@@ -63,7 +108,8 @@ function allocateSchedulePayment({ installments, pendingChargesPaise = 0 }, amou
     interestPaise: sum('interestPaise'),
     principalPaise: sum('principalPaise'),
     kishte,
-    closesLoan: amountPaise === due,
+    // The loan closes only when nothing at all is left (kishte, penalty, charges).
+    closesLoan: amountPaise === everything,
     duePaise: due,
   };
 }
@@ -93,26 +139,35 @@ function applyToInstallments(installments, kishte, sign = 1) {
 function allocateByajPayment(
   { principalOutstandingPaise, interestDuePaise, penaltyDuePaise = 0, pendingChargesPaise = 0 },
   amountPaise,
+  purpose = PURPOSE.KISHT,
 ) {
-  const due = pendingChargesPaise + penaltyDuePaise + interestDuePaise + principalOutstandingPaise;
-  if (amountPaise > due) throw tooMuch(due);
+  const parts = {
+    chargesPaise: pendingChargesPaise,
+    kishtePaise: interestDuePaise + principalOutstandingPaise,
+    penaltyPaise: penaltyDuePaise,
+  };
+  const due = limitFor(parts, purpose);
+  if (amountPaise > due || (purpose === PURPOSE.PENALTY && due === 0)) throw tooMuch(due, purpose);
+  const everything = limitFor(parts, PURPOSE.ALL);
+  const withPenalty = purpose !== PURPOSE.KISHT;
+  const withKisht = purpose !== PURPOSE.PENALTY;
   let rest = amountPaise;
   const take = (available) => {
     const used = Math.max(0, Math.min(rest, available));
     rest -= used;
     return used;
   };
-  const chargesPaise = take(pendingChargesPaise);
-  const penaltyPaise = take(penaltyDuePaise);
-  const interestPaise = take(interestDuePaise);
-  const principalPaise = take(principalOutstandingPaise);
+  const chargesPaise = withKisht ? take(pendingChargesPaise) : 0;
+  const penaltyPaise = withPenalty ? take(penaltyDuePaise) : 0;
+  const interestPaise = withKisht ? take(interestDuePaise) : 0;
+  const principalPaise = withKisht ? take(principalOutstandingPaise) : 0;
   return {
     chargesPaise,
     penaltyPaise,
     interestPaise,
     principalPaise,
     kishte: [],
-    closesLoan: amountPaise === due,
+    closesLoan: amountPaise === everything,
     duePaise: due,
   };
 }
@@ -156,6 +211,8 @@ function applyDiscount(installments, discountKishte, sign = 1) {
 }
 
 module.exports = {
+  PURPOSE,
+  scheduleParts,
   interestLeftPaise,
   allocateDiscount,
   applyDiscount,

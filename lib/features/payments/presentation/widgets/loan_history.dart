@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../documents/receipt_sheet.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/dio_client.dart';
@@ -17,7 +20,11 @@ class LoanHistory extends StatefulWidget {
     required this.loanId,
     required this.version,
     required this.onUndone,
+    this.loan,
   });
+
+  /// When given, every payment gets a "Receipt" button (client requirement R5).
+  final LoanPreview? loan;
 
   final String loanId;
 
@@ -128,7 +135,18 @@ class _LoanHistoryState extends State<LoanHistory> {
               ),
             )
           else
-            for (final e in items) _EntryRow(entry: e, onUndo: () => _undo(e)),
+            for (final e in items)
+              _EntryRow(
+                entry: e,
+                onUndo: () => _undo(e),
+                onReceipt: widget.loan == null || e.type != LedgerType.payment
+                    ? null
+                    : () => ReceiptSheet.show(
+                        context,
+                        payment: e,
+                        loan: widget.loan!,
+                      ),
+              ),
         ],
       ),
     );
@@ -136,10 +154,11 @@ class _LoanHistoryState extends State<LoanHistory> {
 }
 
 class _EntryRow extends StatelessWidget {
-  const _EntryRow({required this.entry, required this.onUndo});
+  const _EntryRow({required this.entry, required this.onUndo, this.onReceipt});
 
   final LedgerEntry entry;
   final VoidCallback onUndo;
+  final VoidCallback? onReceipt;
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +177,11 @@ class _EntryRow extends StatelessWidget {
       LedgerType.payment => (
         Icons.south_west_rounded,
         AppColors.success,
-        'Received',
+        switch (e.purpose) {
+          PaymentPurpose.penalty => 'Penalty received',
+          PaymentPurpose.settle => 'Received · loan settled',
+          PaymentPurpose.kisht => 'Received',
+        },
       ),
       LedgerType.penaltyAdded => (
         Icons.gavel_rounded,
@@ -265,19 +288,35 @@ class _EntryRow extends StatelessWidget {
                       color: AppColors.textSecondary,
                     ),
                   ),
-                if (e.canUndo)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: onUndo,
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.danger,
-                        minimumSize: const Size(0, 34),
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                      ),
-                      icon: const Icon(Icons.undo_rounded, size: 16),
-                      label: const Text('Undo'),
-                    ),
+                if (e.canUndo || onReceipt != null)
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      if (onReceipt != null)
+                        TextButton.icon(
+                          onPressed: onReceipt,
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          icon: const Icon(
+                            Icons.receipt_long_rounded,
+                            size: 16,
+                          ),
+                          label: const Text('Receipt'),
+                        ),
+                      if (e.canUndo)
+                        TextButton.icon(
+                          onPressed: onUndo,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          icon: const Icon(Icons.undo_rounded, size: 16),
+                          label: const Text('Undo'),
+                        ),
+                    ],
                   ),
               ],
             ),

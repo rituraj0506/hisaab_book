@@ -132,6 +132,9 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
   late DateTimeRange _range = ReportRange.thisMonth.range(_today)!;
   KamaiPeriod _kamaiPeriod = KamaiPeriod.month;
   late int _kamaiYear = _today.year;
+
+  /// Interest / penalty reports: closed loans too.
+  bool _allLoans = false;
   bool _working = false;
   String? _error;
 
@@ -183,7 +186,12 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
         lender: widget.lender,
         generatedAt: DateTime.now(),
         statement: _type.isStatement
-            ? await repo.statement(_type, from: _range.start, to: _range.end)
+            ? await repo.statement(
+                _type,
+                from: _range.start,
+                to: _range.end,
+                allLoans: _allLoans,
+              )
             : null,
         par: _type == ReportType.par ? await repo.par() : null,
         kamai: _type == ReportType.kamai
@@ -326,11 +334,31 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
                 ),
               ],
             ),
-          ] else
+          ] else ...[
+            if (_type.hasScope) ...[
+              const FieldLabel('Loans'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Open loans'),
+                    selected: !_allLoans,
+                    onSelected: (_) => setState(() => _allLoans = false),
+                  ),
+                  ChoiceChip(
+                    label: const Text('All loans'),
+                    selected: _allLoans,
+                    onSelected: (_) => setState(() => _allLoans = true),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
             Text(
               'As of today, ${AppTheme.date(_today)}.',
               style: const TextStyle(color: AppColors.textSecondary),
             ),
+          ],
           if (problem != null || _error != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),

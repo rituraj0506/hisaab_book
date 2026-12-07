@@ -3,6 +3,7 @@ const { requireAuth } = require('../../middlewares/auth.middleware');
 const validate = require('../../middlewares/validate.middleware');
 const asyncHandler = require('../../utils/asyncHandler');
 const controller = require('./payment.controller');
+const statementController = require('../statements/statement.controller');
 const {
   previewPaymentSchema,
   collectPaymentSchema,
@@ -60,5 +61,8 @@ router.get(
   validate({ params: loanIdParams }),
   asyncHandler(controller.transactions),
 );
+
+// Statement to share with the borrower (client requirement R4).
+router.get('/statement', validate({ params: loanIdParams }), asyncHandler(statementController.forLoan));
 
 module.exports = router;

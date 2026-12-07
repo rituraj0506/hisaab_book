@@ -2,6 +2,7 @@ import '../../../core/network/api_end_point.dart';
 import '../../../core/network/dio_client.dart';
 import '../../loans/data/models/loan_draft.dart';
 import '../../loans/data/models/loan_preview.dart';
+import '../../documents/statement_models.dart';
 import '../domain/payments_repository.dart';
 import 'models/payment_models.dart';
 
@@ -19,10 +20,15 @@ class PaymentsRepositoryImpl implements PaymentsRepository {
     String loanId, {
     required double amount,
     required DateTime date,
+    PaymentPurpose purpose = PaymentPurpose.kisht,
   }) async {
     final body = await _client.post(
       ApiEndPoint.paymentPreview(loanId),
-      data: {'amount': amount, 'date': LoanDraft.ymd(date)},
+      data: {
+        'amount': amount,
+        'date': LoanDraft.ymd(date),
+        'purpose': purpose.name,
+      },
     );
     return PaymentPreview.fromJson(
       _data(body)['preview'] as Map<String, dynamic>,
@@ -37,6 +43,7 @@ class PaymentsRepositoryImpl implements PaymentsRepository {
     required PaymentMode mode,
     String? note,
     required String idempotencyKey,
+    PaymentPurpose purpose = PaymentPurpose.kisht,
   }) async {
     final trimmed = note?.trim();
     final body = await _client.post(
@@ -45,6 +52,7 @@ class PaymentsRepositoryImpl implements PaymentsRepository {
         'amount': amount,
         'date': LoanDraft.ymd(date),
         'mode': mode.name,
+        'purpose': purpose.name,
         if (trimmed != null && trimmed.isNotEmpty) 'note': trimmed,
       },
       headers: {'Idempotency-Key': idempotencyKey},
@@ -151,5 +159,27 @@ class PaymentsRepositoryImpl implements PaymentsRepository {
       for (final t in _data(body)['items'] as List)
         LedgerEntry.fromJson(t as Map<String, dynamic>),
     ];
+  }
+
+  @override
+  Future<Statement> loanStatement(String loanId) async {
+    final body = await _client.get(ApiEndPoint.loanStatement(loanId));
+    return Statement.forLoanJson(
+      _data(body)['statement'] as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<Statement> borrowerStatement(
+    String borrowerId, {
+    bool openOnly = false,
+  }) async {
+    final body = await _client.get(
+      ApiEndPoint.borrowerStatement(borrowerId),
+      query: {'scope': openOnly ? 'open' : 'all'},
+    );
+    return Statement.forBorrowerJson(
+      _data(body)['statement'] as Map<String, dynamic>,
+    );
   }
 }

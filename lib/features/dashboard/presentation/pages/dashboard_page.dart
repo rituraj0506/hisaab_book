@@ -11,6 +11,7 @@ import '../../../collections/presentation/pages/collections_page.dart';
 import '../../../loans/data/models/loan_preview.dart';
 import '../../../loans/presentation/pages/loan_details_page.dart';
 import '../../../reports/presentation/pages/report_pdf_page.dart';
+import '../../../reports/presentation/pages/graphs_page.dart';
 import '../../data/models/dashboard_summary_model.dart';
 import '../cubits/dashboard_cubit.dart';
 import '../widgets/account_sheet.dart';
@@ -93,6 +94,12 @@ class DashboardPage extends StatelessWidget {
           icon: Icons.insights_rounded,
           color: const Color(0xFF0D9488),
           onTap: () => onSwitchTab(3), // Reports
+        ),
+        FeatureItem(
+          label: 'Graphs',
+          icon: Icons.pie_chart_rounded,
+          color: const Color(0xFF2563EB),
+          onTap: () => GraphsPage.open(context),
         ),
       ];
 

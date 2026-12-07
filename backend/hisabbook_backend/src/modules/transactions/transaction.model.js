@@ -29,6 +29,12 @@ const transactionSchema = new mongoose.Schema(
     date: { type: Date, required: true }, // the day the money moved (UTC midnight)
     amountPaise: { ...paise, required: true },
     mode: { type: String, enum: Object.values(PAYMENT_MODE), default: undefined },
+    // Payments: receipt number "R-0001" (per owner, never reused) and what was left right after
+    // it (rupee amounts in paise), so a receipt printed later shows the same numbers.
+    receiptNo: { type: String, default: undefined },
+    balanceAfter: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    // Payments: what the money was for — 'kisht', 'penalty' (owner, 6 Dec 2026) or 'settle'.
+    purpose: { type: String, enum: ['kisht', 'penalty', 'settle'], default: undefined },
     note: { type: String, trim: true, maxlength: 200 },
     // Penalty entries: which kisht (none for byaj loans).
     kishtNo: { type: Number, default: undefined },
@@ -71,6 +77,10 @@ const transactionSchema = new mongoose.Schema(
 
 transactionSchema.index({ ownerId: 1, loanId: 1, _id: -1 });
 transactionSchema.index({ ownerId: 1, date: -1 });
+transactionSchema.index(
+  { ownerId: 1, receiptNo: 1 },
+  { unique: true, partialFilterExpression: { receiptNo: { $type: 'string' } } },
+);
 transactionSchema.index(
   { ownerId: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },

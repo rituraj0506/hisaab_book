@@ -118,12 +118,22 @@ describe('GET /collections', () => {
     expect((await collections(owner, '?view=overdue')).body.data.items).toEqual([]);
   });
 
-  test('penalty rule is part of the late amount', async () => {
+  test('penalty is shown apart: not in the late amount, not in "collect now" (owner, 6 Dec 2026)', async () => {
     const { owner, sandeep } = await setup();
     await create(owner, dailyLoan(sandeep.id, 3, { penalty: { amount: 50, graceDays: 0 } }));
     const item = (await collections(owner, '?view=overdue')).body.data.items[0];
-    expect(item.overdue).toEqual({ amount: 2300, count: 2, days: 2 }); // 2 × (1,100 + 50)
-    expect(item.collectNow).toBe(3400);
+    expect(item.overdue).toEqual({ amount: 2200, count: 2, days: 2 }); // 2 kishte of 1,100
+    expect(item.penalty).toBe(100); // 2 × 50, on its own
+    expect(item.collectNow).toBe(3300); // late kishte + today's kisht
+    expect(item.loan).toMatchObject({ penaltyLeft: 100, kishteLeft: 11000, totalOutstanding: 11100 });
+  });
+
+  test('a loan with only penalty left is not late and not due today', async () => {
+    const { owner, sandeep } = await setup();
+    const loan = await create(owner, dailyLoan(sandeep.id, 3, { penalty: { amount: 50, graceDays: 0 } }));
+    await pay(owner, loan.id, { amount: 11000 }); // every kisht
+    const s = (await collections(owner)).body.data.summary;
+    expect([s.today.count, s.overdue.count, s.upcoming.count]).toEqual([0, 0, 0]);
   });
 
   test('pending charges are added to "collect now" (P13: taken first)', async () => {

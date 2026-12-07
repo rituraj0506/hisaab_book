@@ -1,10 +1,14 @@
 import '../data/models/kamai_models.dart';
+import '../data/models/monthly_models.dart';
 import '../data/models/par_models.dart';
 import '../data/models/statement_models.dart';
 
 abstract class ReportsRepository {
   /// Kamai bars: 12 months of [year] (default this year), or one per year.
   Future<KamaiReport> kamai({required KamaiPeriod period, int? year});
+
+  /// Graphs page: money in during [month] (any day of it), split for the pie.
+  Future<MonthlyReport> monthly(DateTime month);
 
   /// Portfolio at Risk. [bucket] / [search] narrow only the list of loans.
   Future<ParReport> par({String? bucket, String search = ''});
@@ -14,5 +18,6 @@ abstract class ReportsRepository {
     ReportType type, {
     DateTime? from,
     DateTime? to,
+    bool allLoans = false,
   });
 }

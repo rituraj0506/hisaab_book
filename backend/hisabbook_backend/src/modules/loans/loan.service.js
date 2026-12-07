@@ -78,15 +78,29 @@ function balanceAsOf(loan, asOf) {
   };
 }
 
-/** What is still owed on one kisht (amount + penalty − paid − waived). */
+/**
+ * What is still owed on one kisht: interest + principal only. Penalty is kept apart
+ * (owner, 6 Dec 2026) — see kishtPenaltyLeftPaise.
+ */
 function kishtDuePaise(k) {
   return (
     k.totalPaise
     - (k.principalPaidPaise ?? 0)
     - (k.interestPaidPaise ?? 0)
     - (k.interestWaivedPaise ?? 0)
-    + kishtPenaltyLeftPaise(k)
   );
+}
+
+/** Penalty of (effective) kishte: total (automatic + added), paid, waived, left. */
+function penaltyTotals(kishte) {
+  const t = { totalPaise: 0, paidPaise: 0, waivedPaise: 0, leftPaise: 0 };
+  for (const k of kishte) {
+    t.totalPaise += k.penaltyPaise ?? 0;
+    t.paidPaise += k.penaltyPaidPaise ?? 0;
+    t.waivedPaise += k.penaltyWaivedPaise ?? 0;
+    t.leftPaise += kishtPenaltyLeftPaise(k);
+  }
+  return t;
 }
 
 const KISHT_STATUS = Object.freeze({
@@ -96,8 +110,8 @@ const KISHT_STATUS = Object.freeze({
   UPCOMING: 'upcoming',
 });
 
-const kishtPaidPaise = (k) =>
-  (k.principalPaidPaise ?? 0) + (k.interestPaidPaise ?? 0) + (k.penaltyPaidPaise ?? 0);
+/** Interest + principal paid on one kisht (penalty paid is counted apart). */
+const kishtPaidPaise = (k) => (k.principalPaidPaise ?? 0) + (k.interestPaidPaise ?? 0);
 
 /** Where one kisht stands on `today` ("YYYY-MM-DD"). */
 function kishtStatus(k, today) {
@@ -124,8 +138,7 @@ function scheduleProgress(loan, asOf) {
   let next = null;
   for (const k of kishte) {
     paidPaise += kishtPaidPaise(k);
-    payablePaise += k.totalPaise + (k.penaltyPaise ?? 0) - (k.penaltyWaivedPaise ?? 0)
-      - (k.interestWaivedPaise ?? 0);
+    payablePaise += k.totalPaise - (k.interestWaivedPaise ?? 0);
     const status = kishtStatus(k, today);
     if (status === KISHT_STATUS.PAID) paidCount += 1;
     if (status === KISHT_STATUS.OVERDUE) {
@@ -151,14 +164,20 @@ function scheduleProgress(loan, asOf) {
 /** Whole % (rounded down, so 99.6% never shows as 100% while something is left). */
 const percentOf = (part, whole) => (whole > 0 ? Math.floor((part * 100) / whole) : 0);
 
-/** EMI / one-time balances (payments come in step 4; until then nothing is paid). */
+/**
+ * EMI / one-time balances: kishte left (interest + principal), penalty left, and the total
+ * (kishte + penalty + pending charges). `installments` must be the effective kishte.
+ */
 function scheduleBalance(loan) {
   const kishte = loan.installments ?? [];
   const principalPaid = kishte.reduce((t, k) => t + (k.principalPaidPaise ?? 0), 0);
+  const kishteLeftPaise = kishte.reduce((t, k) => t + kishtDuePaise(k), 0);
+  const penaltyLeftPaise = kishte.reduce((t, k) => t + kishtPenaltyLeftPaise(k), 0);
   return {
     principalOutstandingPaise: loan.principalPaise - principalPaid,
-    totalOutstandingPaise:
-      kishte.reduce((t, k) => t + kishtDuePaise(k), 0) + (loan.pendingChargesPaise ?? 0),
+    kishteLeftPaise,
+    penaltyLeftPaise,
+    totalOutstandingPaise: kishteLeftPaise + penaltyLeftPaise + (loan.pendingChargesPaise ?? 0),
   };
 }
 
@@ -360,6 +379,40 @@ function byajOverdue(loan, asOf) {
   };
 }
 
+/**
+ * Interest of an EMI / one-time loan: total (as scheduled), paid (incl. interest taken at
+ * payout), waived (settle discount) and left. For statements and the interest report.
+ */
+function scheduleInterestSummary(loan) {
+  const kishte = loan.installments ?? [];
+  const upfront = loan.upfrontInterestPaise ?? 0;
+  const total = loan.interestTotalPaise ?? kishte.reduce((t, k) => t + k.interestPaise, 0) + upfront;
+  const paid = upfront + kishte.reduce((t, k) => t + (k.interestPaidPaise ?? 0), 0);
+  const waived = kishte.reduce((t, k) => t + (k.interestWaivedPaise ?? 0), 0);
+  return {
+    total: paiseToRupees(total),
+    paid: paiseToRupees(paid),
+    waived: paiseToRupees(waived),
+    left: paiseToRupees(Math.max(0, total - paid - waived)),
+  };
+}
+
+/** Byaj loan: byaj counted up to `asOf`, paid, waived (settle discount), still owed. */
+function byajInterestSummary(loan, asOf) {
+  const paid = loan.interestPaidTotalPaise ?? 0;
+  const waived = loan.byajInterestWaivedPaise ?? 0;
+  const ymd = formatDate(asOf);
+  const counted = loan.status === LOAN_STATUS.ACTIVE
+    ? byajAccruedPaise(byajTerms(loan), ymd)
+    : paid + waived; // closed: byaj stopped where it was settled
+  return {
+    total: paiseToRupees(counted),
+    paid: paiseToRupees(paid),
+    waived: paiseToRupees(waived),
+    left: paiseToRupees(Math.max(0, counted - paid - waived)),
+  };
+}
+
 function byajResponse(loan, asOf) {
   const balance = balanceAsOf(loan, asOf);
   const overdue = byajOverdue(loan, asOf);
@@ -374,7 +427,8 @@ function byajResponse(loan, asOf) {
       loan.principalPaise,
     ),
     overdueCount: overdue.count,
-    overdueAmount: paiseToRupees(overdue.amountPaise + penalty.duePaise),
+    // Late byaj only; penalty is shown apart (owner, 6 Dec 2026).
+    overdueAmount: paiseToRupees(overdue.amountPaise),
     daysOverdue: overdue.daysOverdue,
     nextDue:
       loan.status === LOAN_STATUS.ACTIVE
@@ -391,6 +445,13 @@ function byajResponse(loan, asOf) {
     principalOutstanding: paiseToRupees(balance.principalOutstandingPaise),
     interestAccrued: paiseToRupees(balance.interestAccruedPaise),
     totalOutstanding: paiseToRupees(balance.totalOutstandingPaise + penalty.duePaise),
+    kishteLeft: paiseToRupees(balance.totalOutstandingPaise),
+    penaltyLeft: paiseToRupees(penalty.duePaise),
+    penaltyTotal: paiseToRupees(penalty.totalPaise),
+    penaltyPaid: paiseToRupees(penalty.paidPaise),
+    penaltyWaived: paiseToRupees(penalty.waivedPaise),
+    principalPaid: paiseToRupees(loan.principalPaise - loan.principalOutstandingPaise),
+    interestSummary: byajInterestSummary(loan, asOf),
     monthlyInterest: paiseToRupees(balance.monthlyInterestPaise),
     byajPenalty: {
       lateMonths: penalty.lateMonths,
@@ -418,6 +479,7 @@ function scheduleResponse(saved, asOf, { withInstallments }) {
   const first = kishte[0];
   const last = kishte[kishte.length - 1];
   const balance = scheduleBalance(loan);
+  const penalty = penaltyTotals(kishte);
   const progress = scheduleProgress(loan, asOf);
   const today = formatDate(asOf);
   const response = {
@@ -446,6 +508,14 @@ function scheduleResponse(saved, asOf, { withInstallments }) {
     installmentsTotal: paiseToRupees(loan.installmentsTotalPaise ?? 0),
     principalOutstanding: paiseToRupees(balance.principalOutstandingPaise),
     totalOutstanding: paiseToRupees(balance.totalOutstandingPaise),
+    // Apart (owner, 6 Dec 2026): kishte (interest + principal) and penalty.
+    kishteLeft: paiseToRupees(balance.kishteLeftPaise),
+    penaltyLeft: paiseToRupees(balance.penaltyLeftPaise),
+    penaltyTotal: paiseToRupees(penalty.totalPaise),
+    penaltyPaid: paiseToRupees(penalty.paidPaise),
+    penaltyWaived: paiseToRupees(penalty.waivedPaise),
+    principalPaid: paiseToRupees(loan.principalPaise - balance.principalOutstandingPaise),
+    interestSummary: scheduleInterestSummary(loan),
     asOf: today,
     paidTotal: paiseToRupees(progress.paidPaise),
     percentRepaid: percentOf(progress.paidPaise, progress.payablePaise),
@@ -469,8 +539,9 @@ function scheduleResponse(saved, asOf, { withInstallments }) {
       penaltyAdded: paiseToRupees(k.penaltyExtraPaise ?? 0),
       penaltyPaid: paiseToRupees(k.penaltyPaidPaise ?? 0),
       penaltyWaived: paiseToRupees(k.penaltyWaivedPaise ?? 0),
-      paid: paiseToRupees(kishtPaidPaise(k)),
-      due: paiseToRupees(kishtDuePaise(k)),
+      paid: paiseToRupees(kishtPaidPaise(k)), // interest + principal
+      due: paiseToRupees(kishtDuePaise(k)), // interest + principal left
+      penaltyLeft: paiseToRupees(kishtPenaltyLeftPaise(k)),
       status: kishtStatus(k, today),
     }));
   }
@@ -487,11 +558,14 @@ function toLoanResponse(loan, asOf, { withInstallments = true } = {}) {
     ...response,
     principalOutstanding: 0,
     totalOutstanding: 0,
+    kishteLeft: 0,
+    penaltyLeft: 0,
+    interestSummary: response.interestSummary ? { ...response.interestSummary, left: 0 } : undefined,
     overdueCount: 0,
     overdueAmount: 0,
     daysOverdue: 0,
     nextDue: null,
-    installments: response.installments?.map((k) => ({ ...k, due: 0, status: 'cancelled' })),
+    installments: response.installments?.map((k) => ({ ...k, due: 0, penaltyLeft: 0, status: 'cancelled' })),
   };
 }
 
@@ -660,6 +734,8 @@ module.exports = {
   buildLoanFields,
   toLoanResponse,
   kishtDuePaise,
+  kishtPaidPaise,
+  penaltyTotals,
   byajOwedPaise,
   formatDate,
   // use cases

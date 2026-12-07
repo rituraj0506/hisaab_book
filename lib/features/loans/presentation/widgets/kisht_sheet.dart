@@ -135,12 +135,9 @@ class KishtSheet extends StatelessWidget {
                       color: AppColors.textMuted,
                     ),
                   ),
+                  // The kisht only (interest + principal); penalty is below, apart.
                   Text(
-                    inr(
-                      k.status == KishtStatus.paid
-                          ? k.total + k.penalty
-                          : k.due,
-                    ),
+                    inr(k.status == KishtStatus.paid ? k.total : k.due),
                     style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
@@ -156,30 +153,66 @@ class KishtSheet extends StatelessWidget {
               value: inr(k.interest),
               valueColor: AppColors.byaj,
             ),
-            if (k.penaltyAuto > 0)
-              AmountLine(
-                label: 'Penalty (late)',
-                value: inr(k.penaltyAuto),
-                valueColor: AppColors.danger,
-              ),
-            if (k.penaltyAdded > 0)
-              AmountLine(
-                label: 'Penalty added',
-                value: inr(k.penaltyAdded),
-                valueColor: AppColors.danger,
-              ),
-            if (k.penaltyWaived > 0)
-              AmountLine(
-                label: 'Penalty waived',
-                value: '− ${inr(k.penaltyWaived)}',
-                valueColor: AppColors.success,
-              ),
             if (k.paid > 0)
               AmountLine(
                 label: 'Paid so far',
                 value: inr(k.paid),
                 valueColor: AppColors.success,
               ),
+            if (k.penalty > 0 || k.penaltyWaived > 0) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerSoft,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'PENALTY · COLLECTED SEPARATELY',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                        color: AppColors.danger,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    if (k.penaltyAuto > 0)
+                      AmountLine(
+                        label: 'Penalty (late)',
+                        value: inr(k.penaltyAuto),
+                        valueColor: AppColors.danger,
+                      ),
+                    if (k.penaltyAdded > 0)
+                      AmountLine(
+                        label: 'Penalty added',
+                        value: inr(k.penaltyAdded),
+                        valueColor: AppColors.danger,
+                      ),
+                    if (k.penaltyWaived > 0)
+                      AmountLine(
+                        label: 'Penalty waived',
+                        value: '− ${inr(k.penaltyWaived)}',
+                        valueColor: AppColors.success,
+                      ),
+                    if (k.penaltyPaid > 0)
+                      AmountLine(
+                        label: 'Penalty paid',
+                        value: '− ${inr(k.penaltyPaid)}',
+                        valueColor: AppColors.success,
+                      ),
+                    AmountLine(
+                      label: 'Penalty left',
+                      value: inr(k.penaltyLeft),
+                      strong: true,
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (loan.status == LoanStatus.active && loan.id != null) ...[
               const SizedBox(height: 8),
               Row(

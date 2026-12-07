@@ -137,7 +137,7 @@ describe('EMI loan payments', () => {
     const loan = await createLoan(owner, loanA(borrower.id));
     const res = await pay(owner, loan.id, { amount: 118000.01 });
     expect(res.status).toBe(400);
-    expect(res.body.message).toContain('more than what is due (₹118000.00)');
+    expect(res.body.message).toContain('more than the kishte still due (₹118000.00)');
     expect((await getLoan(owner, loan.id)).totalOutstanding).toBe(118000);
   });
 

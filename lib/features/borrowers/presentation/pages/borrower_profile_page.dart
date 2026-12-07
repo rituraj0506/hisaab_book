@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../documents/statement_sheet.dart';
+
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -283,6 +285,14 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
+                  IconButton(
+                    tooltip: 'Share statement',
+                    onPressed: () => StatementSheet.forBorrower(context, b.id),
+                    icon: const Icon(
+                      Icons.description_outlined,
+                      color: Colors.white,
+                    ),
+                  ),
                   IconButton(
                     tooltip: 'Edit borrower',
                     onPressed: () => _edit(context),

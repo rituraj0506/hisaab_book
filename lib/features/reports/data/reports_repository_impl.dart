@@ -3,6 +3,7 @@ import '../../../core/network/dio_client.dart';
 import '../domain/reports_repository.dart';
 import 'models/kamai_models.dart';
 import '../../loans/data/models/loan_draft.dart';
+import 'models/monthly_models.dart';
 import 'models/par_models.dart';
 import 'models/statement_models.dart';
 
@@ -11,6 +12,21 @@ class ReportsRepositoryImpl implements ReportsRepository {
   ReportsRepositoryImpl(this._client);
 
   final DioClient _client;
+
+  @override
+  Future<MonthlyReport> monthly(DateTime month) async {
+    final ym = '${month.year}-${month.month.toString().padLeft(2, '0')}';
+    final body = await _client.get<Map<String, dynamic>>(
+      ApiEndPoint.reportMonthly,
+      query: {'month': ym},
+    );
+    final data = body['data'] as Map<String, dynamic>? ?? const {};
+    final monthly = data['monthly'];
+    if (monthly is! Map<String, dynamic>) {
+      throw ApiException('Could not read the graph. Try again.');
+    }
+    return MonthlyReport.fromJson(monthly);
+  }
 
   @override
   Future<KamaiReport> kamai({required KamaiPeriod period, int? year}) async {
@@ -55,6 +71,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
     ReportType type, {
     DateTime? from,
     DateTime? to,
+    bool allLoans = false,
   }) async {
     final body = await _client.get<Map<String, dynamic>>(
       ApiEndPoint.reportStatement,
@@ -62,6 +79,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
         'type': type.api,
         if (type.needsRange && from != null) 'from': LoanDraft.ymd(from),
         if (type.needsRange && to != null) 'to': LoanDraft.ymd(to),
+        if (type.hasScope) 'scope': allLoans ? 'all' : 'open',
       },
     );
     final data = body['data'] as Map<String, dynamic>? ?? const {};

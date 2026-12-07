@@ -1,4 +1,5 @@
 import 'package:hisabbook/core/network/dio_client.dart';
+import 'package:hisabbook/features/documents/statement_models.dart';
 import 'package:hisabbook/features/loans/data/models/loan_preview.dart';
 import 'package:hisabbook/features/payments/data/models/payment_models.dart';
 import 'package:hisabbook/features/payments/domain/payments_repository.dart';
@@ -10,12 +11,21 @@ class FakePaymentsRepository implements PaymentsRepository {
 
   double due;
 
+  /// Penalty still to collect (paid only with purpose penalty).
+  double penaltyDue = 0;
+
+  /// The loan the server would send back after a penalty payment (default: [loanAfter]).
+  LoanPreview Function(double penaltyLeft)? loanAfterPenalty;
+
   /// The loan the server would send back after a payment of `paid` in total.
   final LoanPreview Function(double paidSoFar) loanAfter;
 
   double paidSoFar = 0;
   final previews = <double>[];
   final collects = <({double amount, DateTime date, PaymentMode mode, String? note, String key})>[];
+
+  /// The purpose sent with each preview and payment.
+  final purposes = <PaymentPurpose>[];
   final undos = <({String paymentId, String reason})>[];
   final entries = <LedgerEntry>[];
   Object? failCollectWith;
@@ -30,23 +40,42 @@ class FakePaymentsRepository implements PaymentsRepository {
     );
   }
 
-  void _check(double amount) {
+  void _check(double amount, [PaymentPurpose purpose = PaymentPurpose.kisht]) {
+    if (purpose == PaymentPurpose.penalty) {
+      if (amount > penaltyDue) {
+        throw ApiException('Penalty left is ₹${penaltyDue.toStringAsFixed(2)}. Enter ₹${penaltyDue.toStringAsFixed(2)} or less.', statusCode: 400);
+      }
+      return;
+    }
     if (amount > due) {
-      throw ApiException('This is more than what is due (₹${due.toStringAsFixed(2)}).', statusCode: 400);
+      throw ApiException('This is more than the kishte still due (₹${due.toStringAsFixed(2)}).', statusCode: 400);
     }
   }
 
+  int _receipts = 0;
+  String _receiptNo() => 'R-${(++_receipts).toString().padLeft(4, '0')}';
+
+  PaymentSplit _penaltySplit(double amount) =>
+      PaymentSplit(penalty: amount, kishte: [KishtSplit(no: 1, penalty: amount)]);
+
   @override
-  Future<PaymentPreview> previewPayment(String loanId, {required double amount, required DateTime date}) async {
+  Future<PaymentPreview> previewPayment(
+    String loanId, {
+    required double amount,
+    required DateTime date,
+    PaymentPurpose purpose = PaymentPurpose.kisht,
+  }) async {
     previews.add(amount);
-    _check(amount);
+    purposes.add(purpose);
+    _check(amount, purpose);
+    final penalty = purpose == PaymentPurpose.penalty;
     return PaymentPreview(
       amount: amount,
       date: date,
-      split: _split(amount),
-      closesLoan: amount == due,
-      dueBefore: due,
-      dueAfter: due - amount,
+      split: penalty ? _penaltySplit(amount) : _split(amount),
+      closesLoan: !penalty && amount == due && penaltyDue == 0,
+      dueBefore: penalty ? penaltyDue : due,
+      dueAfter: penalty ? due + penaltyDue - amount : due - amount + penaltyDue,
     );
   }
 
@@ -58,14 +87,35 @@ class FakePaymentsRepository implements PaymentsRepository {
     required PaymentMode mode,
     String? note,
     required String idempotencyKey,
+    PaymentPurpose purpose = PaymentPurpose.kisht,
   }) async {
     collects.add((amount: amount, date: date, mode: mode, note: note, key: idempotencyKey));
+    purposes.add(purpose);
     if (failCollectWith != null) {
       final e = failCollectWith!;
       failCollectWith = null;
       throw e;
     }
-    _check(amount);
+    _check(amount, purpose);
+    if (purpose == PaymentPurpose.penalty) {
+      penaltyDue -= amount;
+      final entry = LedgerEntry(
+        id: 'p${collects.length}',
+        type: LedgerType.payment,
+        date: date,
+        amount: amount,
+        mode: mode,
+        note: note,
+        split: _penaltySplit(amount),
+        canUndo: true,
+        purpose: PaymentPurpose.penalty,
+        receiptNo: _receiptNo(),
+        balanceAfter: ReceiptBalance(kishteLeft: due, penaltyLeft: penaltyDue, total: due + penaltyDue),
+        createdAt: DateTime(date.year, date.month, date.day, 17, 42),
+      );
+      entries.insert(0, entry);
+      return (payment: entry, loan: (loanAfterPenalty ?? (_) => loanAfter(paidSoFar))(penaltyDue));
+    }
     due -= amount;
     paidSoFar += amount;
     final entry = LedgerEntry(
@@ -77,6 +127,16 @@ class FakePaymentsRepository implements PaymentsRepository {
       note: note,
       split: _split(amount),
       canUndo: true,
+      receiptNo: _receiptNo(),
+      balanceAfter: ReceiptBalance(
+        kishteLeft: due,
+        penaltyLeft: penaltyDue,
+        total: due + penaltyDue,
+        closed: due == 0 && penaltyDue == 0,
+        nextDueOn: due > 0 ? DateTime(2027, 2, 3) : null,
+        nextDueAmount: due > 0 ? 9833.33 : null,
+      ),
+      createdAt: DateTime(date.year, date.month, date.day, 17, 42),
     );
     entries.insert(0, entry);
     return (payment: entry, loan: loanAfter(paidSoFar));
@@ -97,6 +157,10 @@ class FakePaymentsRepository implements PaymentsRepository {
       split: e.split,
       reversed: true,
       reason: reason,
+      receiptNo: e.receiptNo,
+      balanceAfter: e.balanceAfter,
+      createdAt: e.createdAt,
+      purpose: e.purpose,
     );
     due += e.amount;
     paidSoFar -= e.amount;
@@ -191,4 +255,38 @@ class FakePaymentsRepository implements PaymentsRepository {
     ...entries,
     LedgerEntry(id: 'd1', type: LedgerType.disbursal, date: DateTime(2026, 12, 3), amount: 100000),
   ];
+
+  final statementCalls = <String>[];
+  Object? failStatementWith;
+
+  Statement _statement({required bool forBorrower}) {
+    final loan = loanAfter(paidSoFar);
+    return Statement(
+      asOf: DateTime(2027, 1, 5),
+      borrowerName: loan.borrowerName ?? '',
+      borrowerMobile: loan.borrowerMobile,
+      forBorrower: forBorrower,
+      parts: [
+        LoanStatementPart(
+          loan: loan,
+          transactions: entries.reversed.toList(),
+          received: ReceivedTotals(count: collects.length, amount: paidSoFar),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<Statement> loanStatement(String loanId) async {
+    statementCalls.add('loan:$loanId');
+    if (failStatementWith != null) throw failStatementWith!;
+    return _statement(forBorrower: false);
+  }
+
+  @override
+  Future<Statement> borrowerStatement(String borrowerId, {bool openOnly = false}) async {
+    statementCalls.add('borrower:$borrowerId:${openOnly ? 'open' : 'all'}');
+    if (failStatementWith != null) throw failStatementWith!;
+    return _statement(forBorrower: true);
+  }
 }

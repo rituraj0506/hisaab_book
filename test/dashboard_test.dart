@@ -28,6 +28,7 @@ import 'package:hisabbook/features/reports/domain/reports_repository.dart';
 
 import 'collections_test.dart' show dataJson;
 import 'helpers/fake_adapter.dart';
+import 'kamai_test.dart' show monthlyJson;
 import 'loan_view_test.dart' show savedJson;
 
 Map<String, dynamic> dashboardJson({List<Map<String, dynamic>>? recent}) => {
@@ -93,6 +94,20 @@ class HomeServer {
         {
           'success': true,
           'data': {'items': <dynamic>[]},
+        },
+      );
+    }
+    if (o.path == '/reports/monthly') {
+      final m = o.queryParameters['month'] as String;
+      return (
+        200,
+        {
+          'success': true,
+          'data': {
+            'monthly': monthlyJson(
+              DateTime(int.parse(m.substring(0, 4)), int.parse(m.substring(5))),
+            ),
+          },
         },
       );
     }
@@ -243,6 +258,22 @@ void main() {
       await tester.tap(find.text('PDF / Excel'));
       await tester.pumpAndSettle();
       expect(find.text('Download reports'), findsOneWidget);
+    });
+
+    testWidgets('Graphs tile opens the pie page for this month', (tester) async {
+      final adapter = await pumpHome(tester, HomeServer());
+      await tester.tap(find.text('Graphs'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Graphs'), findsOneWidget);
+      final now = DateTime.now();
+      final ym = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+      expect(
+        adapter.requests.where((r) => r.path == '/reports/monthly').last.queryParameters,
+        {'month': ym},
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Loan book · still to collect'), findsOneWidget);
     });
 
     testWidgets('tile badges come from real counts', (tester) async {

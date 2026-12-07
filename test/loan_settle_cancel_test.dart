@@ -109,7 +109,11 @@ void main() {
       expect(find.text('Loan closed · ₹1,00,000 received, ₹18,000 discount'), findsOneWidget);
       expect(find.text('Loan closed'), findsOneWidget); // header
       expect(find.widgetWithText(FilledButton, 'Collect payment'), findsNothing);
-      expect(find.byTooltip('More'), findsNothing);
+      // Closed: the menu only shares the statement (Step C), no settle / cancel.
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Share statement'), findsOneWidget);
+      expect(find.text('Settle loan early'), findsNothing);
     });
 
     testWidgets('discount above the interest left is stopped on the phone', (tester) async {

@@ -18,10 +18,13 @@ class CollectPaymentSheet extends StatefulWidget {
   /// Amount typed in when the sheet opens (e.g. late + today from Collections).
   final double? initialAmount;
 
+  /// [purpose]: start on Kisht or Penalty (default: Penalty only when nothing
+  /// but penalty is left).
   static Future<PaymentResult?> show(
     BuildContext context,
     LoanPreview loan, {
     double? initialAmount,
+    PaymentPurpose? purpose,
   }) => showModalBottomSheet<PaymentResult>(
     context: context,
     isScrollControlled: true,
@@ -31,8 +34,15 @@ class CollectPaymentSheet extends StatefulWidget {
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (_) => BlocProvider(
-      create: (_) =>
-          CollectPaymentCubit(context.read<PaymentsRepository>(), loan),
+      create: (_) => CollectPaymentCubit(
+        context.read<PaymentsRepository>(),
+        loan,
+        purpose:
+            purpose ??
+            (loan.onlyPenaltyLeft
+                ? PaymentPurpose.penalty
+                : PaymentPurpose.kisht),
+      ),
       child: CollectPaymentSheet(initialAmount: initialAmount),
     ),
   );
@@ -67,6 +77,13 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
     _amount.selection = TextSelection.collapsed(offset: _amount.text.length);
   }
 
+  /// Kisht ↔ penalty: the typed amount belonged to the other one, so it is cleared.
+  void _switchTo(CollectPaymentCubit cubit, PaymentPurpose purpose) {
+    if (purpose == cubit.state.purpose) return;
+    cubit.setPurpose(purpose);
+    _amount.clear();
+  }
+
   Future<void> _pickDate(CollectPaymentCubit cubit, LoanPreview loan) async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -90,19 +107,26 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
       listenWhen: (a, b) => a.result == null && b.result != null,
       listener: (context, state) => Navigator.of(context).pop(state.result),
       builder: (context, state) {
-        final quick = <(String, double)>[
-          if (loan.overdueAmount > 0)
-            ('Late ${inr(loan.overdueAmount)}', loan.overdueAmount),
-          if (loan.nextDue != null)
-            (
-              loan.kind == LoanKind.byaj
-                  ? 'Byaj ${inr(loan.nextDue!.amount)}'
-                  : 'Next kisht ${inr(loan.nextDue!.amount)}',
-              loan.nextDue!.amount,
-            ),
-          if (loan.totalOutstanding > 0)
-            ('Full ${inr(loan.totalOutstanding)}', loan.totalOutstanding),
-        ];
+        final forPenalty = state.purpose == PaymentPurpose.penalty;
+        // Kishte and penalty are apart (owner, 6 Dec 2026): no chip mixes them.
+        final kishteAll = loan.kishteLeft + loan.pendingCharges;
+        final quick = forPenalty
+            ? <(String, double)>[
+                if (loan.penaltyLeft > 0)
+                  ('All penalty ${inr(loan.penaltyLeft)}', loan.penaltyLeft),
+              ]
+            : <(String, double)>[
+                if (loan.overdueAmount > 0)
+                  ('Late ${inr(loan.overdueAmount)}', loan.overdueAmount),
+                if (loan.nextDue != null)
+                  (
+                    loan.kind == LoanKind.byaj
+                        ? 'Byaj ${inr(loan.nextDue!.amount)}'
+                        : 'Next kisht ${inr(loan.nextDue!.amount)}',
+                    loan.nextDue!.amount,
+                  ),
+                if (kishteAll > 0) ('All kishte ${inr(kishteAll)}', kishteAll),
+              ];
         return Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(context).bottom,
@@ -142,7 +166,38 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                         [?loan.borrowerName, ?loan.loanNumber].join(' · '),
                         style: const TextStyle(color: AppColors.textMuted),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
+                      if (loan.penaltyLeft > 0) ...[
+                        const FieldLabel('Paying for'),
+                        SegmentedButton<PaymentPurpose>(
+                          segments: [
+                            ButtonSegment(
+                              value: PaymentPurpose.kisht,
+                              enabled: !loan.onlyPenaltyLeft,
+                              label: Text(
+                                loan.kind == LoanKind.byaj
+                                    ? 'Byaj / loan'
+                                    : 'Kisht / EMI',
+                              ),
+                            ),
+                            ButtonSegment(
+                              value: PaymentPurpose.penalty,
+                              label: Text('Penalty ${inr(loan.penaltyLeft)}'),
+                            ),
+                          ],
+                          selected: {state.purpose},
+                          showSelectedIcon: false,
+                          onSelectionChanged: (p) => _switchTo(cubit, p.first),
+                        ),
+                        const SizedBox(height: 10),
+                        _PenaltyBox(
+                          loan: loan,
+                          forPenalty: forPenalty,
+                          onCollectPenalty: () =>
+                              _switchTo(cubit, PaymentPurpose.penalty),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -166,8 +221,10 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
                         ),
-                        decoration: const InputDecoration(
-                          labelText: 'Amount received',
+                        decoration: InputDecoration(
+                          labelText: forPenalty
+                              ? 'Penalty received'
+                              : 'Amount received',
                           prefixText: '₹ ',
                         ),
                       ),
@@ -244,7 +301,9 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                                 )
                               : Text(
                                   (state.amount ?? 0) > 0
-                                      ? 'Collect ${inr(state.amount!)}'
+                                      ? (state.purpose == PaymentPurpose.penalty
+                                            ? 'Collect penalty ${inr(state.amount!)}'
+                                            : 'Collect ${inr(state.amount!)}')
                                       : 'Collect',
                                   style: const TextStyle(
                                     fontSize: 16,
@@ -327,6 +386,7 @@ class _SplitCard extends StatelessWidget {
               ),
             ),
           const Divider(height: 18),
+          if (!p.closesLoan) ..._after(s),
           p.closesLoan
               ? const Row(
                   children: [
@@ -353,6 +413,38 @@ class _SplitCard extends StatelessWidget {
         ],
       );
     }
+    return _card(body);
+  }
+
+  /// Kishte and penalty left after this payment, each on its own line.
+  List<Widget> _after(PaymentSplit s) {
+    // Only when penalty is involved; otherwise the total line below says it all.
+    if (loan.penaltyLeft <= 0 && s.penalty <= 0) return const [];
+    final kishteAfter =
+        (loan.kishteLeft +
+                loan.pendingCharges -
+                s.charges -
+                s.interest -
+                s.principal)
+            .clamp(0, double.infinity)
+            .toDouble();
+    final penaltyAfter = (loan.penaltyLeft - s.penalty)
+        .clamp(0, double.infinity)
+        .toDouble();
+    return [
+      AmountLine(label: 'Kishte left after this', value: inr(kishteAfter)),
+      if (penaltyAfter > 0 || s.penalty > 0)
+        AmountLine(
+          label: state.purpose == PaymentPurpose.penalty
+              ? 'Penalty left after this'
+              : 'Penalty (paid separately)',
+          value: inr(penaltyAfter),
+          valueColor: AppColors.danger,
+        ),
+    ];
+  }
+
+  Widget _card(Widget body) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
@@ -377,4 +469,91 @@ class _SplitCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Penalty due, always on its own (never inside a kisht amount).
+class _PenaltyBox extends StatelessWidget {
+  const _PenaltyBox({
+    required this.loan,
+    required this.forPenalty,
+    required this.onCollectPenalty,
+  });
+
+  final LoanPreview loan;
+  final bool forPenalty;
+  final VoidCallback onCollectPenalty;
+
+  @override
+  Widget build(BuildContext context) {
+    final paidOrWaived = loan.penaltyPaid + loan.penaltyWaived;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: AppColors.dangerSoft,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.gavel_rounded, size: 18, color: AppColors.danger),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Penalty due ${inr(loan.penaltyLeft)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.danger,
+                  ),
+                ),
+                Text(
+                  forPenalty
+                      ? (paidOrWaived > 0
+                            ? 'Of ${inr(loan.penaltyTotal)}; ${inr(paidOrWaived)} paid or waived. Any part can be paid.'
+                            : 'Any part can be paid; the rest stays due.')
+                      : loan.onlyPenaltyLeft
+                      ? 'All kishte are paid; only penalty is left.'
+                      : 'Not part of the kisht. Collected separately.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!forPenalty)
+            TextButton(
+              onPressed: onCollectPenalty,
+              child: const Text('Collect penalty'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The "received" message after a payment, with kishte and penalty apart.
+/// [from]: the borrower's name, when the screen lists many borrowers.
+String paymentResultText(PaymentResult r, {String? from}) {
+  final who = from == null ? '' : ' from $from';
+  final loan = r.loan;
+  if (loan.status == LoanStatus.closed) {
+    return from == null
+        ? '${inr(r.payment.amount)} received · loan fully paid'
+        : '${inr(r.payment.amount)}$who · loan fully paid';
+  }
+  if (r.payment.purpose == PaymentPurpose.penalty) {
+    return loan.penaltyLeft > 0
+        ? 'Penalty ${inr(r.payment.amount)} received$who · ${inr(loan.penaltyLeft)} penalty left'
+        : 'Penalty ${inr(r.payment.amount)} received$who · no penalty left';
+  }
+  final kishte = loan.kishteLeft + loan.pendingCharges;
+  final penalty = loan.penaltyLeft > 0
+      ? ' + penalty ${inr(loan.penaltyLeft)}'
+      : '';
+  return from == null
+      ? '${inr(r.payment.amount)} received · ${inr(kishte)} left$penalty'
+      : '${inr(r.payment.amount)}$who · ${inr(kishte)} left$penalty';
 }

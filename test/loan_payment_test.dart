@@ -111,14 +111,14 @@ void main() {
     final p = await repo.previewPayment('l1', amount: 5000, date: DateTime(2027, 1, 5));
     expect(p.dueAfter, 113000);
     expect(adapter.requests.last.path, '/loans/l1/payments/preview');
-    expect(adapter.requests.last.data, {'amount': 5000.0, 'date': '2027-01-05'});
+    expect(adapter.requests.last.data, {'amount': 5000.0, 'date': '2027-01-05', 'purpose': 'kisht'});
 
     final r = await repo.collectPayment('l1',
         amount: 5000, date: DateTime(2027, 1, 5), mode: PaymentMode.upi, note: '  ref 123 ', idempotencyKey: 'k-123456789');
     expect(r.payment.id, 'p1');
     expect(r.loan.loanNumber, 'Loan-1');
     expect(adapter.requests.last.path, '/loans/l1/payments');
-    expect(adapter.requests.last.data, {'amount': 5000.0, 'date': '2027-01-05', 'mode': 'upi', 'note': 'ref 123'});
+    expect(adapter.requests.last.data, {'amount': 5000.0, 'date': '2027-01-05', 'mode': 'upi', 'note': 'ref 123', 'purpose': 'kisht'});
     expect(adapter.requests.last.headers['Idempotency-Key'], 'k-123456789');
 
     await repo.undoPayment('l1', 'p1', reason: ' twice ');
@@ -172,7 +172,7 @@ void main() {
       final c = make()..setAmount(200000);
       await settle();
       expect(c.state.splitStatus, SplitStatus.failure);
-      expect(c.state.splitError, contains('more than what is due'));
+      expect(c.state.splitError, contains('more than the kishte still due'));
       expect(c.state.canSave, isFalse);
       await c.close();
     });
@@ -279,7 +279,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 500));
       await tester.tap(find.widgetWithText(FilledButton, 'Collect ₹5,000'));
       await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 5)); // let the "received" snackbar go
+      await tester.pump(const Duration(seconds: 9)); // let the "received" snackbar (8 s, has Receipt) go
       await tester.pumpAndSettle();
 
       await tester.drag(find.text('KISHTE (12)'), const Offset(0, -500));

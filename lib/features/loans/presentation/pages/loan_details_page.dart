@@ -5,6 +5,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../documents/receipt_sheet.dart';
+import '../../../documents/statement_sheet.dart';
 import '../../../payments/presentation/widgets/cancel_loan_dialog.dart';
 import '../../../payments/presentation/widgets/collect_payment_sheet.dart';
 import '../../../payments/presentation/widgets/settle_sheet.dart';
@@ -37,10 +39,17 @@ class LoanDetailsPage extends StatelessWidget {
       ..showSnackBar(
         SnackBar(
           backgroundColor: AppColors.success,
-          content: Text(
-            result.loan.status == LoanStatus.closed
-                ? '${inr(result.payment.amount)} received · loan fully paid'
-                : '${inr(result.payment.amount)} received · ${inr(result.loan.totalOutstanding)} left',
+          content: Text(paymentResultText(result)),
+          duration: const Duration(seconds: 8),
+          persist: false, // goes away by itself even with the Receipt button
+          action: SnackBarAction(
+            label: 'Receipt',
+            textColor: Colors.white,
+            onPressed: () => ReceiptSheet.show(
+              context,
+              payment: result.payment,
+              loan: result.loan,
+            ),
           ),
         ),
       );
@@ -90,6 +99,7 @@ class LoanDetailsPage extends StatelessWidget {
                             loanId: l.id!,
                             version: state.version,
                             onUndone: cubit.replaced,
+                            loan: l,
                           ),
                           const SizedBox(height: 14),
                         ],
@@ -244,42 +254,59 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
-              if (l.status == LoanStatus.active && l.id != null)
+              if (l.id != null && l.status != LoanStatus.cancelled)
                 PopupMenuButton<String>(
                   tooltip: 'More',
                   icon: const Icon(
                     Icons.more_vert_rounded,
                     color: Colors.white,
                   ),
-                  onSelected: (v) =>
-                      v == 'settle' ? _settle(context, l) : _cancel(context, l),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'settle',
+                  onSelected: (v) => switch (v) {
+                    'statement' => StatementSheet.forLoan(context, l.id!),
+                    'settle' => _settle(context, l),
+                    _ => _cancel(context, l),
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'statement',
                       child: ListTile(
                         leading: Icon(
-                          Icons.task_alt_rounded,
-                          color: AppColors.success,
+                          Icons.description_outlined,
+                          color: AppColors.primary,
                         ),
-                        title: Text('Settle loan early'),
-                        subtitle: Text(
-                          'Close it now, with an optional discount',
-                        ),
+                        title: Text('Share statement'),
+                        subtitle: Text('Paid, left, kishte, interest, penalty'),
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
-                    PopupMenuItem(
-                      value: 'cancel',
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.block_rounded,
-                          color: AppColors.danger,
+                    if (l.status == LoanStatus.active) ...const [
+                      PopupMenuItem(
+                        value: 'settle',
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.task_alt_rounded,
+                            color: AppColors.success,
+                          ),
+                          title: Text('Settle loan early'),
+                          subtitle: Text(
+                            'Close it now, with an optional discount',
+                          ),
+                          contentPadding: EdgeInsets.zero,
                         ),
-                        title: Text('Cancel loan'),
-                        subtitle: Text('Entered by mistake, no payment yet'),
-                        contentPadding: EdgeInsets.zero,
                       ),
-                    ),
+                      PopupMenuItem(
+                        value: 'cancel',
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.block_rounded,
+                            color: AppColors.danger,
+                          ),
+                          title: Text('Cancel loan'),
+                          subtitle: Text('Entered by mistake, no payment yet'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
             ],
@@ -310,6 +337,26 @@ class _Header extends StatelessWidget {
                     letterSpacing: -0.5,
                   ),
                 ),
+                // Kishte and penalty apart (owner, 6 Dec 2026).
+                if (l.status == LoanStatus.active && l.penaltyLeft > 0) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      _HeaderPill(
+                        text: l.onlyPenaltyLeft
+                            ? 'Kishte all paid'
+                            : '${l.kind == LoanKind.byaj ? 'Loan' : 'Kishte'} ${inr(l.kishteLeft + l.pendingCharges)}',
+                        color: Colors.white,
+                      ),
+                      _HeaderPill(
+                        text: 'Penalty ${inr(l.penaltyLeft)}',
+                        color: const Color(0xFFFCA5A5),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Text(
                   'Given ${inr(l.payout)} on ${AppTheme.date(l.givenOn)}',
@@ -723,6 +770,33 @@ class _TermsCard extends StatelessWidget {
           Text(l.note!, style: const TextStyle(color: AppColors.textSecondary)),
         ],
       ],
+    );
+  }
+}
+
+/// A small label on the navy header ("Kishte ₹X", "Penalty ₹Y").
+class _HeaderPill extends StatelessWidget {
+  const _HeaderPill({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
     );
   }
 }

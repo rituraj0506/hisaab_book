@@ -1,0 +1,615 @@
+import '../../../core/theme/app_theme.dart';
+import '../../loans/presentation/widgets/loan_form_widgets.dart' show inr;
+import '../data/models/kamai_models.dart';
+import '../data/models/par_models.dart';
+import '../data/models/statement_models.dart';
+
+/// Everything one report file needs. Exactly one of [statement], [par], [kamai] is set.
+class ReportPdfInput {
+  const ReportPdfInput({
+    required this.type,
+    required this.lender,
+    required this.generatedAt,
+    this.statement,
+    this.par,
+    this.kamai,
+  });
+
+  final ReportType type;
+
+  /// Shown at the top ("Ramesh Traders").
+  final String lender;
+  final DateTime generatedAt;
+  final ReportStatement? statement;
+  final ParReport? par;
+  final KamaiReport? kamai;
+}
+
+/// One value in a report table. The type decides how PDF and Excel show it
+/// (Excel keeps money, counts and dates as real numbers, so they can be added up).
+sealed class ReportCell {
+  const ReportCell();
+}
+
+class TextCell extends ReportCell {
+  const TextCell(this.text);
+  final String text;
+}
+
+/// Rupees.
+class MoneyCell extends ReportCell {
+  const MoneyCell(this.value);
+  final double value;
+}
+
+/// A count or days.
+class NumberCell extends ReportCell {
+  const NumberCell(this.value);
+  final int value;
+}
+
+class DateCell extends ReportCell {
+  const DateCell(this.value);
+  final DateTime? value;
+}
+
+/// 60 means 60%.
+class PercentCell extends ReportCell {
+  const PercentCell(this.value);
+  final double value;
+}
+
+/// Text for the PDF (and anywhere a plain string is needed).
+String cellText(ReportCell c) => switch (c) {
+  TextCell(:final text) => text,
+  MoneyCell(:final value) => inr(value),
+  NumberCell(:final value) => '$value',
+  DateCell(:final value) => value == null ? '—' : AppTheme.date(value),
+  PercentCell(:final value) =>
+    '${value == value.roundToDouble() ? value.toInt() : value.toStringAsFixed(1)}%',
+};
+
+/// Numbers sit on the right.
+bool cellIsNumber(ReportCell c) =>
+    c is MoneyCell || c is NumberCell || c is PercentCell;
+
+class ReportSection {
+  const ReportSection({
+    this.heading,
+    required this.headers,
+    required this.rows,
+    this.total,
+    this.strongRows = const {},
+  });
+
+  final String? heading;
+  final List<String> headers;
+  final List<List<ReportCell>> rows;
+
+  /// Bold last row; null = none.
+  final List<ReportCell>? total;
+
+  /// Data rows shown bold (subtotals), by index in [rows].
+  final Set<int> strongRows;
+
+  /// Columns that hold numbers (aligned right).
+  Set<int> get numberColumns => {
+    for (final r in [...rows, ?total])
+      for (final (i, c) in r.indexed)
+        if (cellIsNumber(c)) i,
+  };
+}
+
+/// A report as plain tables: what both the PDF and the Excel file show.
+class ReportTables {
+  const ReportTables({
+    required this.title,
+    required this.period,
+    required this.summary,
+    this.note,
+    required this.sections,
+    this.landscape = false,
+  });
+
+  final String title;
+  final String period;
+  final List<(String, ReportCell)> summary;
+  final String? note;
+  final List<ReportSection> sections;
+
+  /// Wide tables (many columns) go on a landscape PDF page.
+  final bool landscape;
+}
+
+DateCell _date(Object? ymd) =>
+    DateCell(ymd is String && ymd.isNotEmpty ? DateTime.parse(ymd) : null);
+MoneyCell _money(Object? v) => MoneyCell(((v as num?) ?? 0).toDouble());
+NumberCell _int(Object? v) => NumberCell(((v as num?) ?? 0).toInt());
+TextCell _text(Object? v) => TextCell(v == null ? '' : '$v');
+
+String kindLabel(Object? k) => switch (k) {
+  'emi' => 'EMI',
+  'one_time' => 'One-time',
+  'byaj' => 'Byaj',
+  _ => '',
+};
+
+String modeLabel(Object? m) => switch (m) {
+  'upi' => 'UPI',
+  'bank' => 'Bank',
+  'other' => 'Other',
+  _ => 'Cash',
+};
+
+String reportPeriod(ReportPdfInput input) {
+  final s = input.statement;
+  if (s != null && s.from != null && s.to != null) {
+    return '${AppTheme.date(s.from!)} to ${AppTheme.date(s.to!)}';
+  }
+  if (s != null && s.type.hasScope) {
+    final which = s.allLoans ? 'All loans (closed too)' : 'Open loans';
+    return '$which · as of ${AppTheme.date(s.asOf)}';
+  }
+  final k = input.kamai;
+  if (k != null) {
+    return k.period == KamaiPeriod.month ? 'Year ${k.year}' : 'All years';
+  }
+  return 'As of ${AppTheme.date(input.generatedAt)}';
+}
+
+/// The tables of any report.
+ReportTables reportTables(ReportPdfInput input) {
+  final period = reportPeriod(input);
+  final title = input.type.title;
+  return switch (input.type) {
+    ReportType.expected => _expected(title, period, input.statement!),
+    ReportType.collection => _collection(title, period, input.statement!),
+    ReportType.lent => _lent(title, period, input.statement!),
+    ReportType.overdue => _overdue(title, period, input.statement!),
+    ReportType.interest ||
+    ReportType.penalty => _perCustomer(title, period, input.statement!),
+    ReportType.par => _par(title, period, input.par!),
+    ReportType.kamai => _kamai(title, period, input.kamai!),
+  };
+}
+
+ReportTables _expected(String title, String period, ReportStatement s) {
+  final t = s.totals;
+  return ReportTables(
+    title: title,
+    period: period,
+    summary: [
+      ('Kishte', NumberCell(s.rows.length)),
+      ('Due', _money(t['due'])),
+      ('Paid', _money(t['paid'])),
+      ('Still to collect', _money(t['left'])),
+    ],
+    sections: [
+      ReportSection(
+        headers: [
+          'Due on',
+          'Borrower',
+          'Mobile',
+          'Loan',
+          'Type',
+          'Kisht',
+          'Due',
+          'Paid',
+          'Left',
+        ],
+        rows: [
+          for (final r in s.rows)
+            [
+              _date(r['dueOn']),
+              _text(r['borrower']),
+              _text(r['mobile']),
+              _text(r['loanNumber']),
+              TextCell(kindLabel(r['kind'])),
+              r['kishtNo'] == null
+                  ? const TextCell('Byaj')
+                  : _int(r['kishtNo']),
+              _money(r['due']),
+              _money(r['paid']),
+              _money(r['left']),
+            ],
+        ],
+        total: [
+          const TextCell('Total'),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          _money(t['due']),
+          _money(t['paid']),
+          _money(t['left']),
+        ],
+      ),
+    ],
+  );
+}
+
+ReportTables _collection(String title, String period, ReportStatement s) {
+  final t = s.totals;
+  final byMode = Map<String, dynamic>.from(t['byMode'] as Map? ?? const {});
+  return ReportTables(
+    title: title,
+    period: period,
+    landscape: true,
+    summary: [
+      ('Payments', _int(t['count'])),
+      ('Received', _money(t['amount'])),
+      ('Principal back', _money(t['principal'])),
+      ('Interest', _money(t['interest'])),
+      (
+        'Penalty + charges',
+        MoneyCell(
+          (((t['penalty'] as num?) ?? 0) + ((t['charges'] as num?) ?? 0))
+              .toDouble(),
+        ),
+      ),
+    ],
+    note: byMode.isEmpty
+        ? null
+        : 'By mode: ${byMode.entries.map((e) => '${modeLabel(e.key)} ${inr((e.value as num?) ?? 0)}').join('  ·  ')}',
+    sections: [
+      ReportSection(
+        headers: [
+          'Date',
+          'Borrower',
+          'Mobile',
+          'Loan',
+          'Mode',
+          'Received',
+          'Principal',
+          'Interest',
+          'Penalty',
+          'Charges',
+          'Discount',
+        ],
+        rows: [
+          for (final r in s.rows)
+            [
+              _date(r['date']),
+              _text(r['borrower']),
+              _text(r['mobile']),
+              _text(r['loanNumber']),
+              TextCell(modeLabel(r['mode'])),
+              _money(r['amount']),
+              _money(r['principal']),
+              _money(r['interest']),
+              _money(r['penalty']),
+              _money(r['charges']),
+              _money(r['discount']),
+            ],
+        ],
+        total: [
+          const TextCell('Total'),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          _money(t['amount']),
+          _money(t['principal']),
+          _money(t['interest']),
+          _money(t['penalty']),
+          _money(t['charges']),
+          _money(t['discount']),
+        ],
+      ),
+    ],
+  );
+}
+
+ReportTables _lent(String title, String period, ReportStatement s) {
+  final t = s.totals;
+  return ReportTables(
+    title: title,
+    period: period,
+    landscape: true,
+    summary: [
+      ('Loans given', _int(t['count'])),
+      ('Loan amount', _money(t['principal'])),
+      (
+        'Kept at payout',
+        MoneyCell(
+          (((t['charges'] as num?) ?? 0) +
+                  ((t['upfrontInterest'] as num?) ?? 0))
+              .toDouble(),
+        ),
+      ),
+      ('Handed over', _money(t['payout'])),
+    ],
+    sections: [
+      ReportSection(
+        headers: [
+          'Date',
+          'Borrower',
+          'Mobile',
+          'Loan',
+          'Type',
+          'Status',
+          'Amount',
+          'Charges',
+          'Upfront interest',
+          'Handed over',
+        ],
+        rows: [
+          for (final r in s.rows)
+            [
+              _date(r['date']),
+              _text(r['borrower']),
+              _text(r['mobile']),
+              _text(r['loanNumber']),
+              TextCell(kindLabel(r['kind'])),
+              TextCell(r['status'] == 'closed' ? 'Closed' : 'Open'),
+              _money(r['principal']),
+              _money(r['charges']),
+              _money(r['upfrontInterest']),
+              _money(r['payout']),
+            ],
+        ],
+        total: [
+          const TextCell('Total'),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          _money(t['principal']),
+          _money(t['charges']),
+          _money(t['upfrontInterest']),
+          _money(t['payout']),
+        ],
+      ),
+    ],
+  );
+}
+
+ReportTables _overdue(String title, String period, ReportStatement s) {
+  final t = s.totals;
+  return ReportTables(
+    title: title,
+    period: period,
+    summary: [
+      ('Late loans', _int(t['count'])),
+      ('Late amount', _money(t['overdue'])),
+      ('Balance on these loans', _money(t['balance'])),
+    ],
+    sections: [
+      ReportSection(
+        headers: [
+          'Borrower',
+          'Mobile',
+          'Loan',
+          'Type',
+          'Late since',
+          'Days late',
+          'Kishte late',
+          'Late amount',
+          'Balance',
+        ],
+        rows: [
+          for (final r in s.rows)
+            [
+              _text(r['borrower']),
+              _text(r['mobile']),
+              _text(r['loanNumber']),
+              TextCell(kindLabel(r['kind'])),
+              _date(r['lateSince']),
+              _int(r['days']),
+              _int(r['lateCount']),
+              _money(r['overdue']),
+              _money(r['balance']),
+            ],
+        ],
+        total: [
+          const TextCell('Total'),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          _money(t['overdue']),
+          _money(t['balance']),
+        ],
+      ),
+    ],
+  );
+}
+
+ReportTables _par(String title, String period, ParReport p) => ReportTables(
+  title: title,
+  period: period,
+  summary: [
+    ('Loan book (still owed)', MoneyCell(p.bookAmount)),
+    ('Open loans', NumberCell(p.bookCount)),
+    for (final l in p.levels) ('PAR ${l.days}+', PercentCell(l.percent)),
+  ],
+  note: 'PAR N+ = balance of loans N or more days late ÷ loan book. The whole balance of a late loan counts.',
+  sections: [
+    ReportSection(
+      // No heading: its first column already says PAR 1+ / 30+ / 90+.
+      headers: ['PAR', 'Loans', 'Balance at risk', '% of book'],
+      rows: [
+        for (final l in p.levels)
+          [
+            TextCell('PAR ${l.days}+'),
+            NumberCell(l.count),
+            MoneyCell(l.amount),
+            PercentCell(l.percent),
+          ],
+      ],
+    ),
+    ReportSection(
+      heading: 'Late by days',
+      headers: ['Days late', 'Loans', 'Late amount', 'Balance', '% of book'],
+      rows: [
+        for (final b in p.buckets)
+          [
+            TextCell(b.label),
+            NumberCell(b.count),
+            MoneyCell(b.overdueAmount),
+            MoneyCell(b.balance),
+            PercentCell(b.percent),
+          ],
+      ],
+    ),
+    ReportSection(
+      heading: 'Late loans',
+      headers: [
+        'Borrower',
+        'Mobile',
+        'Loan',
+        'Days late',
+        'Late amount',
+        'Balance',
+      ],
+      rows: [
+        for (final i in p.items)
+          [
+            TextCell(i.loan.borrowerName ?? ''),
+            TextCell(i.loan.borrowerMobile ?? ''),
+            TextCell(i.loan.loanNumber ?? ''),
+            NumberCell(i.days),
+            MoneyCell(i.overdueAmount),
+            MoneyCell(i.balance),
+          ],
+      ],
+    ),
+  ],
+);
+
+ReportTables _kamai(String title, String period, KamaiReport k) {
+  final t = k.total;
+  return ReportTables(
+    title: title,
+    period: period,
+    summary: [
+      ('Profit', MoneyCell(t.total)),
+      ('Interest / byaj', MoneyCell(t.interest)),
+      ('Charges', MoneyCell(t.charges)),
+      ('Penalty', MoneyCell(t.penalty)),
+    ],
+    note: 'Counted on the day the money came in. Principal coming back, discounts and waivers are not profit.',
+    sections: [
+      ReportSection(
+        headers: [
+          k.period == KamaiPeriod.month ? 'Month' : 'Year',
+          'Interest / byaj',
+          'Charges',
+          'Penalty',
+          'Profit',
+          'Expected',
+        ],
+        rows: [
+          for (final b in k.bars)
+            [
+              TextCell(
+                b.key.length == 7 ? '${b.label} ${b.from.year}' : b.label,
+              ),
+              MoneyCell(b.interest),
+              MoneyCell(b.charges),
+              MoneyCell(b.penalty),
+              MoneyCell(b.total),
+              b.expected == null ? const TextCell('') : MoneyCell(b.expected!),
+            ],
+        ],
+        total: [
+          const TextCell('Total'),
+          MoneyCell(t.interest),
+          MoneyCell(t.charges),
+          MoneyCell(t.penalty),
+          MoneyCell(t.total),
+          const TextCell(''),
+        ],
+      ),
+    ],
+  );
+}
+
+/// Interest or penalty per customer: one row per loan, a bold subtotal under each customer
+/// with more than one loan, and the grand total.
+ReportTables _perCustomer(String title, String period, ReportStatement s) {
+  final t = s.totals;
+  final what = s.type == ReportType.interest ? 'Interest' : 'Penalty';
+  final rows = <List<ReportCell>>[];
+  final strong = <int>{};
+  var ci = 0;
+  for (var i = 0; i < s.rows.length; i++) {
+    final r = s.rows[i];
+    rows.add([
+      _text(r['borrower']),
+      _text(r['mobile']),
+      _text(r['loanNumber']),
+      TextCell(r['status'] == 'closed' ? 'Closed' : 'Open'),
+      _money(r['total']),
+      _money(r['paid']),
+      _money(r['waived']),
+      _money(r['left']),
+    ]);
+    final lastOfCustomer =
+        i == s.rows.length - 1 ||
+        s.rows[i + 1]['borrowerId'] != r['borrowerId'];
+    if (lastOfCustomer) {
+      final c = ci < s.customers.length ? s.customers[ci] : null;
+      ci++;
+      if (c != null && ((c['loans'] as num?) ?? 0) > 1) {
+        strong.add(rows.length);
+        rows.add([
+          TextCell('Subtotal · ${c['borrower']}'),
+          const TextCell(''),
+          TextCell('${c['loans']} loans'),
+          const TextCell(''),
+          _money(c['total']),
+          _money(c['paid']),
+          _money(c['waived']),
+          _money(c['left']),
+        ]);
+      }
+    }
+  }
+  return ReportTables(
+    title: title,
+    period: period,
+    landscape: true,
+    summary: [
+      ('Customers', _int(t['customers'])),
+      ('Loans', _int(t['loans'])),
+      ('$what total', _money(t['total'])),
+      ('Paid', _money(t['paid'])),
+      ('Waived', _money(t['waived'])),
+      ('$what left', _money(t['left'])),
+    ],
+    note: s.type == ReportType.interest
+        ? 'Total = interest of the loan as scheduled (byaj: counted up to today). Waived = interest let go when settling early.'
+        : 'Penalty is kept apart from the kishte. Total = automatic late penalty + penalty added by hand.',
+    sections: [
+      ReportSection(
+        headers: [
+          'Customer',
+          'Mobile',
+          'Loan',
+          'Status',
+          'Total',
+          'Paid',
+          'Waived',
+          'Left',
+        ],
+        rows: rows,
+        strongRows: strong,
+        total: [
+          const TextCell('Total'),
+          const TextCell(''),
+          const TextCell(''),
+          const TextCell(''),
+          _money(t['total']),
+          _money(t['paid']),
+          _money(t['waived']),
+          _money(t['left']),
+        ],
+      ),
+    ],
+  );
+}

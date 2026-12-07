@@ -83,7 +83,7 @@ void main() {
         ReportType.collection,
         ReportType.lent,
       ]);
-      expect(ReportType.values.where((t) => t.isStatement), hasLength(4));
+      expect(ReportType.values.where((t) => t.isStatement), hasLength(6));
     });
 
     test(
@@ -256,9 +256,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('lists all six reports; this month by default', (tester) async {
+    testWidgets('lists all eight reports; this month by default', (tester) async {
       await pumpPage(tester);
       for (final t in ReportType.values) {
+        await see(tester, find.text(t.title));
         expect(find.text(t.title), findsOneWidget);
       }
       await see(tester, find.text('1 Jan 2027 to 31 Jan 2027'));
@@ -306,6 +307,7 @@ void main() {
       ); // let the 'ready' snackbar go
       await tester.pumpAndSettle();
 
+      await see(tester, find.text('Profit'));
       await tester.tap(find.text('Profit'));
       await tester.pumpAndSettle();
       await see(tester, find.text('All years'));

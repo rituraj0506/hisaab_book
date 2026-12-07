@@ -51,10 +51,11 @@ Future<Uint8List> buildReportPdf(
   doc.addPage(
     pw.MultiPage(
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
-      pageFormat: PdfPageFormat.a4,
-      orientation: tables.landscape
-          ? pw.PageOrientation.landscape
-          : pw.PageOrientation.portrait,
+      // A truly wide page for wide tables. (orientation: landscape would keep a
+      // tall page and turn the text sideways, which reads badly on a phone.)
+      pageFormat: tables.landscape
+          ? PdfPageFormat.a4.landscape
+          : PdfPageFormat.a4,
       margin: const pw.EdgeInsets.fromLTRB(28, 28, 28, 32),
       header: (context) => _header(input, tables, context),
       footer: (context) => pw.Container(
@@ -226,9 +227,15 @@ pw.Widget _table(ReportSection section) {
               cell(i == 0 ? 'Nothing in this time.' : '', i),
           ],
         ),
-      for (final r in section.rows)
+      for (final (ri, r) in section.rows.indexed)
         pw.TableRow(
-          children: [for (final (i, v) in r.indexed) cell(cellText(v), i)],
+          decoration: section.strongRows.contains(ri)
+              ? const pw.BoxDecoration(color: _soft)
+              : null,
+          children: [
+            for (final (i, v) in r.indexed)
+              cell(cellText(v), i, strong: section.strongRows.contains(ri)),
+          ],
         ),
       if (section.total != null)
         pw.TableRow(

@@ -10,6 +10,7 @@ const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const Loan = require('../loans/loan.model');
 const Transaction = require('../transactions/transaction.model');
+const ReceiptCounter = require('./receipt_counter.model');
 const loanRepository = require('../loans/loan.repository');
 const loanService = require('../loans/loan.service');
 const {
@@ -31,6 +32,7 @@ const {
   applyDiscount,
   scheduleDuePaise,
   interestLeftPaise,
+  PURPOSE,
 } = require('../loans/engine');
 
 const { TRANSACTION_TYPE } = Transaction;
@@ -71,7 +73,7 @@ function checkPayable(loan, dateYmd) {
  * The split of `amountPaise` paid on `dateYmd`, and the loan fields after it.
  * Returns { allocation, update, before }.
  */
-function planPayment(loan, amountPaise, dateYmd) {
+function planPayment(loan, amountPaise, dateYmd, purpose = PURPOSE.KISHT) {
   checkPayable(loan, dateYmd);
   const date = parseDate(dateYmd);
   const before = {
@@ -98,6 +100,7 @@ function planPayment(loan, amountPaise, dateYmd) {
         pendingChargesPaise: loan.pendingChargesPaise ?? 0,
       },
       amountPaise,
+      purpose,
     );
     const paidLog = [...(loan.interestPaidLog ?? [])];
     if (allocation.interestPaise > 0) {
@@ -138,6 +141,7 @@ function planPayment(loan, amountPaise, dateYmd) {
   const allocation = allocateSchedulePayment(
     { installments: effective, pendingChargesPaise: loan.pendingChargesPaise ?? 0 },
     amountPaise,
+    purpose,
   );
   const installments = toStoredKishte(applyToInstallments(effective, allocation.kishte), date);
   const principalPaid = installments.reduce((t, k) => t + (k.principalPaidPaise ?? 0), 0);
@@ -190,6 +194,12 @@ function transactionView(t, { latestPaymentId } = {}) {
     reversed: Boolean(t.reversedAt),
     reason: t.reason ?? null,
     kishtNo: t.kishtNo ?? null,
+    receiptNo: t.receiptNo ?? null,
+    balanceAfter: t.type === TRANSACTION_TYPE.PAYMENT ? balanceAfterView(t.balanceAfter) : null,
+    // What the payment was for: 'kisht', 'penalty' or 'settle' (older payments: 'kisht').
+    purpose: t.type === TRANSACTION_TYPE.PAYMENT || t.type === TRANSACTION_TYPE.PAYMENT_REVERSAL
+      ? t.purpose ?? 'kisht'
+      : null,
     canUndo:
       t.type === TRANSACTION_TYPE.PAYMENT
       && !t.reversedAt
@@ -212,15 +222,16 @@ async function findLoanOr404(ownerId, loanId, session) {
 }
 
 /** What a payment would do: the split and what is left after. Nothing is saved. */
-async function previewPayment(ownerId, loanId, { amount, date }) {
+async function previewPayment(ownerId, loanId, { amount, date, purpose = PURPOSE.KISHT }) {
   const loan = await findLoanOr404(ownerId, loanId);
   const amountPaise = rupeesToPaise(amount);
-  const { allocation, update } = planPayment(loan, amountPaise, date);
+  const { allocation, update } = planPayment(loan, amountPaise, date, purpose);
   const after = { ...loan, ...update };
   const response = loanService.toLoanResponse(after, today());
   return {
     amount,
     date,
+    purpose,
     allocation: allocationView(allocation),
     closesLoan: allocation.closesLoan,
     dueBefore: paiseToRupees(allocation.duePaise),
@@ -303,7 +314,8 @@ async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = fa
         amountPaise = plan.amountPaise;
         discountKishte = plan.discountKishte;
       }
-      const { allocation, update, before } = planPayment(toPay, amountPaise, input.date);
+      const purpose = settle ? PURPOSE.ALL : (input.purpose ?? PURPOSE.KISHT);
+      const { allocation, update, before } = planPayment(toPay, amountPaise, input.date, purpose);
       if (settle) {
         if (!allocation.closesLoan) throw new Error('Settlement did not close the loan');
         // Undo must restore the loan as it was before the discount too.
@@ -324,6 +336,8 @@ async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = fa
         throw err;
       }
       const { duePaise, closesLoan, ...stored } = allocation;
+      const receiptNo = await nextReceiptNo(ownerId, session);
+      const balanceAfter = balanceAfterPayment({ ...toPay, ...update }, input.date);
       [saved] = await Transaction.create(
         [
           {
@@ -331,12 +345,15 @@ async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = fa
             loanId: loan._id,
             borrowerId: loan.borrowerId,
             type: TRANSACTION_TYPE.PAYMENT,
+            purpose: settle ? 'settle' : purpose,
             date: parseDate(input.date),
             amountPaise,
             mode: input.mode,
             note: input.note,
             allocation: stored,
             before,
+            receiptNo,
+            balanceAfter,
             idempotencyKey,
           },
         ],
@@ -358,6 +375,46 @@ async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = fa
     payment: transactionView(saved.toObject(), { latestPaymentId: saved._id.toString() }),
     loan: loanService.toLoanResponse(loan, today()),
     replayed: false,
+  };
+}
+
+/** Next receipt number of this lender, inside the payment's transaction: "R-0001". */
+async function nextReceiptNo(ownerId, session) {
+  const counter = await ReceiptCounter.findOneAndUpdate(
+    { ownerId },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, session },
+  ).lean();
+  return `R-${String(counter.seq).padStart(4, '0')}`;
+}
+
+/** What is left on the loan right after a payment (stored with it, for the receipt). */
+function balanceAfterPayment(loanAfter, dateYmd) {
+  const r = loanService.toLoanResponse(loanAfter, parseDate(dateYmd), { withInstallments: false });
+  const p = (rupees) => Math.round((rupees ?? 0) * 100);
+  return {
+    kishteLeftPaise: p(r.kishteLeft),
+    penaltyLeftPaise: p(r.penaltyLeft),
+    chargesPaise: p(r.pendingCharges),
+    totalPaise: p(r.totalOutstanding),
+    closed: r.status === LOAN_STATUS.CLOSED,
+    overduePaise: p(r.overdueAmount),
+    overdueCount: r.overdueCount ?? 0,
+    nextDueOn: r.nextDue?.dueOn ?? null,
+    nextDueAmountPaise: r.nextDue ? p(r.nextDue.amount) : null,
+  };
+}
+
+function balanceAfterView(b) {
+  if (!b) return null; // payments saved before receipts existed
+  return {
+    kishteLeft: paiseToRupees(b.kishteLeftPaise),
+    penaltyLeft: paiseToRupees(b.penaltyLeftPaise),
+    charges: paiseToRupees(b.chargesPaise),
+    total: paiseToRupees(b.totalPaise),
+    closed: Boolean(b.closed),
+    late: { amount: paiseToRupees(b.overduePaise ?? 0), count: b.overdueCount ?? 0 },
+    nextDue: b.nextDueOn ? { dueOn: b.nextDueOn, amount: paiseToRupees(b.nextDueAmountPaise) } : null,
   };
 }
 
@@ -518,6 +575,15 @@ async function adjustPenalty(ownerId, loanId, { action, amount, kishtNo, reason 
         set.installments = installments;
       }
 
+      // Waiving the last thing still owed (often only penalty is left) closes the loan.
+      if (action === 'waive') {
+        const after = loanService.toLoanResponse({ ...loan, ...set }, parseDate(todayYmd), { withInstallments: false });
+        if (after.totalOutstanding <= 0) {
+          set.status = LOAN_STATUS.CLOSED;
+          set.closedAt = parseDate(todayYmd);
+        }
+      }
+
       const res = await Loan.updateOne(
         { _id: loan._id, ownerId, updatedAt: loan.updatedAt },
         { $set: set },
@@ -664,6 +730,7 @@ async function listTransactions(ownerId, loanId) {
 
 module.exports = {
   UNDO_DAYS,
+  transactionView,
   planPayment,
   previewPayment,
   collectPayment,

@@ -30,6 +30,7 @@ import '../../features/reports/domain/reports_repository.dart';
 import '../../features/reports/presentation/cubits/par_cubit.dart';
 import '../../features/reports/presentation/cubits/reports_cubit.dart';
 import '../../features/reports/presentation/pages/report_pdf_page.dart';
+import '../../features/reports/presentation/pages/graphs_page.dart';
 import '../../features/reports/data/models/statement_models.dart';
 import '../../features/auth/presentation/cubits/auth_cubit.dart';
 
@@ -48,6 +49,7 @@ class AppRoutes {
   static const loanDetails = '/loans/details';
   static const collections = '/collections';
   static const reportPdf = '/reports/pdf';
+  static const graphs = '/reports/graphs';
 
   /// The app starts with just this one page (see MaterialApp.onGenerateInitialRoutes).
   static List<Route<dynamic>> initialRoutes(String name) => [
@@ -126,6 +128,7 @@ class AppRoutes {
           initialType: args as ReportType? ?? ReportType.collection,
         ),
       ),
+      graphs => const GraphsPage(),
       _ => const _UnknownPage(),
     };
     return MaterialPageRoute(builder: (_) => page, settings: settings);

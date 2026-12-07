@@ -48,6 +48,15 @@ class LoanStanding {
         Icons.check_circle_rounded,
       );
     }
+    if (l.onlyPenaltyLeft) {
+      // Every kisht paid; the loan stays open for its penalty (owner, 6 Dec 2026).
+      return LoanStanding(
+        'Only penalty ${inr(l.penaltyLeft)} left',
+        AppColors.danger,
+        AppColors.dangerSoft,
+        Icons.gavel_rounded,
+      );
+    }
     if (l.isOverdue) {
       final what = l.kind == LoanKind.byaj
           ? '${l.overdueCount} ${l.overdueCount == 1 ? 'month' : 'months'} byaj late'

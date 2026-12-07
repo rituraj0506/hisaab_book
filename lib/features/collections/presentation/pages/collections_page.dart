@@ -6,10 +6,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../borrowers/presentation/widgets/borrowers_empty_state.dart';
 import '../../../loans/data/models/loan_draft.dart';
-import '../../../loans/data/models/loan_preview.dart';
 import '../../../loans/presentation/pages/loan_details_page.dart';
 import '../../../loans/presentation/widgets/loan_card.dart';
 import '../../../loans/presentation/widgets/loan_form_widgets.dart';
+import '../../../documents/receipt_sheet.dart';
 import '../../../payments/presentation/widgets/collect_payment_sheet.dart';
 import '../../data/models/collection_models.dart';
 import '../cubits/collections_cubit.dart';
@@ -59,9 +59,21 @@ class _CollectionsPageState extends State<CollectionsPage> {
         SnackBar(
           backgroundColor: AppColors.success,
           content: Text(
-            result.loan.status == LoanStatus.closed
-                ? '${inr(result.payment.amount)} from ${item.loan.borrowerName ?? 'borrower'} · loan fully paid'
-                : '${inr(result.payment.amount)} from ${item.loan.borrowerName ?? 'borrower'} · ${inr(result.loan.totalOutstanding)} left',
+            paymentResultText(
+              result,
+              from: item.loan.borrowerName ?? 'borrower',
+            ),
+          ),
+          duration: const Duration(seconds: 8),
+          persist: false, // goes away by itself even with the Receipt button
+          action: SnackBarAction(
+            label: 'Receipt',
+            textColor: Colors.white,
+            onPressed: () => ReceiptSheet.show(
+              context,
+              payment: result.payment,
+              loan: result.loan,
+            ),
           ),
         ),
       );
@@ -455,6 +467,11 @@ class CollectionCard extends StatelessWidget {
         ('${inr(item.dueTodayAmount)} also due today', AppColors.byaj),
       if (item.charges > 0)
         ('${inr(item.charges)} charges pending', AppColors.textSecondary),
+      if (item.penalty > 0)
+        (
+          'Penalty ${inr(item.penalty)} pending (paid separately)',
+          AppColors.danger,
+        ),
     ];
     final collectLabel = item.collectNow > 0
         ? 'Collect ${inr(item.collectNow)}'

@@ -16,6 +16,7 @@ class CollectPaymentState extends Equatable {
     this.amount,
     required this.date,
     this.mode = PaymentMode.cash,
+    this.purpose = PaymentPurpose.kisht,
     this.note = '',
     this.preview,
     this.splitStatus = SplitStatus.idle,
@@ -28,6 +29,9 @@ class CollectPaymentState extends Equatable {
   final double? amount;
   final DateTime date;
   final PaymentMode mode;
+
+  /// Kisht (default) or only penalty (owner, 6 Dec 2026).
+  final PaymentPurpose purpose;
   final String note;
   final PaymentPreview? preview;
   final SplitStatus splitStatus;
@@ -47,6 +51,7 @@ class CollectPaymentState extends Equatable {
     Object? amount = _keep,
     DateTime? date,
     PaymentMode? mode,
+    PaymentPurpose? purpose,
     String? note,
     Object? preview = _keep,
     SplitStatus? splitStatus,
@@ -61,6 +66,7 @@ class CollectPaymentState extends Equatable {
       amount: pick<double>(amount, this.amount),
       date: date ?? this.date,
       mode: mode ?? this.mode,
+      purpose: purpose ?? this.purpose,
       note: note ?? this.note,
       preview: pick<PaymentPreview>(preview, this.preview),
       splitStatus: splitStatus ?? this.splitStatus,
@@ -76,6 +82,7 @@ class CollectPaymentState extends Equatable {
     amount,
     date,
     mode,
+    purpose,
     note,
     preview,
     splitStatus,
@@ -97,8 +104,14 @@ class CollectPaymentCubit extends Cubit<CollectPaymentState> {
     DateTime? today,
     this.debounce = const Duration(milliseconds: 350),
     String Function()? newIdempotencyKey,
+    PaymentPurpose purpose = PaymentPurpose.kisht,
   }) : _key = (newIdempotencyKey ?? _randomKey)(),
-       super(CollectPaymentState(date: _dateOnly(today ?? DateTime.now())));
+       super(
+         CollectPaymentState(
+           date: _dateOnly(today ?? DateTime.now()),
+           purpose: purpose,
+         ),
+       );
 
   final PaymentsRepository _repository;
   final LoanPreview loan;
@@ -129,6 +142,23 @@ class CollectPaymentCubit extends Cubit<CollectPaymentState> {
 
   void setMode(PaymentMode mode) => emit(state.copyWith(mode: mode));
 
+  /// Kisht or penalty. The amount typed for the other one no longer fits, so it is cleared.
+  void setPurpose(PaymentPurpose purpose) {
+    if (purpose == state.purpose) return;
+    _timer?.cancel();
+    _seq++;
+    emit(
+      state.copyWith(
+        purpose: purpose,
+        amount: null,
+        preview: null,
+        splitStatus: SplitStatus.idle,
+        splitError: null,
+        saveError: null,
+      ),
+    );
+  }
+
   void setNote(String note) => emit(state.copyWith(note: note));
 
   void _schedule() {
@@ -157,6 +187,7 @@ class CollectPaymentCubit extends Cubit<CollectPaymentState> {
         loanId,
         amount: state.amount!,
         date: state.date,
+        purpose: state.purpose,
       );
       if (isClosed || seq != _seq) return;
       emit(
@@ -191,6 +222,7 @@ class CollectPaymentCubit extends Cubit<CollectPaymentState> {
         mode: state.mode,
         note: state.note,
         idempotencyKey: _key,
+        purpose: state.purpose,
       );
       if (!isClosed) emit(state.copyWith(saving: false, result: result));
     } catch (e) {

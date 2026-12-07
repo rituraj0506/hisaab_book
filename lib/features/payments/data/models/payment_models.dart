@@ -129,6 +129,20 @@ class PaymentPreview extends Equatable {
   ];
 }
 
+/// What a payment is for (owner, 6 Dec 2026): the kisht, or only penalty.
+/// `settle` = closing the loan early (everything at once).
+enum PaymentPurpose {
+  kisht,
+  penalty,
+  settle;
+
+  static PaymentPurpose fromJson(Object? v) => switch (v) {
+    'penalty' => penalty,
+    'settle' => settle,
+    _ => kisht,
+  };
+}
+
 enum LedgerType {
   disbursal,
   payment,
@@ -148,6 +162,63 @@ enum LedgerType {
 }
 
 /// One line of a loan's money history.
+/// What was left on the loan right after a payment (kept with the payment, for its receipt).
+class ReceiptBalance extends Equatable {
+  const ReceiptBalance({
+    this.kishteLeft = 0,
+    this.penaltyLeft = 0,
+    this.charges = 0,
+    this.total = 0,
+    this.closed = false,
+    this.lateAmount = 0,
+    this.lateCount = 0,
+    this.nextDueOn,
+    this.nextDueAmount,
+  });
+
+  static ReceiptBalance? fromJson(Object? v) {
+    if (v is! Map<String, dynamic>) {
+      return null; // payments saved before receipts existed
+    }
+    final late = v['late'] as Map<String, dynamic>? ?? const {};
+    final next = v['nextDue'] as Map<String, dynamic>?;
+    return ReceiptBalance(
+      kishteLeft: _num(v['kishteLeft']),
+      penaltyLeft: _num(v['penaltyLeft']),
+      charges: _num(v['charges']),
+      total: _num(v['total']),
+      closed: v['closed'] == true,
+      lateAmount: _num(late['amount']),
+      lateCount: (late['count'] as num?)?.toInt() ?? 0,
+      nextDueOn: next == null ? null : DateTime.parse(next['dueOn'] as String),
+      nextDueAmount: next == null ? null : _num(next['amount']),
+    );
+  }
+
+  final double kishteLeft;
+  final double penaltyLeft;
+  final double charges;
+  final double total;
+  final bool closed;
+  final double lateAmount;
+  final int lateCount;
+  final DateTime? nextDueOn;
+  final double? nextDueAmount;
+
+  @override
+  List<Object?> get props => [
+    kishteLeft,
+    penaltyLeft,
+    charges,
+    total,
+    closed,
+    lateAmount,
+    lateCount,
+    nextDueOn,
+    nextDueAmount,
+  ];
+}
+
 class LedgerEntry extends Equatable {
   const LedgerEntry({
     required this.id,
@@ -161,6 +232,10 @@ class LedgerEntry extends Equatable {
     this.reason,
     this.canUndo = false,
     this.kishtNo,
+    this.purpose = PaymentPurpose.kisht,
+    this.receiptNo,
+    this.balanceAfter,
+    this.createdAt,
   });
 
   factory LedgerEntry.fromJson(Map<String, dynamic> j) => LedgerEntry(
@@ -177,6 +252,12 @@ class LedgerEntry extends Equatable {
     reason: j['reason'] as String?,
     canUndo: j['canUndo'] == true,
     kishtNo: (j['kishtNo'] as num?)?.toInt(),
+    purpose: PaymentPurpose.fromJson(j['purpose']),
+    receiptNo: j['receiptNo'] as String?,
+    balanceAfter: ReceiptBalance.fromJson(j['balanceAfter']),
+    createdAt: j['createdAt'] is String
+        ? DateTime.tryParse(j['createdAt'] as String)?.toLocal()
+        : null,
   );
 
   final String id;
@@ -197,6 +278,18 @@ class LedgerEntry extends Equatable {
   /// Penalty entries: which kisht (null for byaj loans).
   final int? kishtNo;
 
+  /// Payments: kisht, penalty only, or settling early.
+  final PaymentPurpose purpose;
+
+  /// Payments: "R-0001" (null for payments saved before receipts existed).
+  final String? receiptNo;
+
+  /// Payments: what was left right after (null for older payments).
+  final ReceiptBalance? balanceAfter;
+
+  /// When it was saved (time of the receipt).
+  final DateTime? createdAt;
+
   @override
   List<Object?> get props => [
     id,
@@ -210,6 +303,10 @@ class LedgerEntry extends Equatable {
     reason,
     canUndo,
     kishtNo,
+    purpose,
+    receiptNo,
+    balanceAfter,
+    createdAt,
   ];
 }
 

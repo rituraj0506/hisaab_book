@@ -22,6 +22,16 @@ enum ReportType {
     'Overdue (late loans)',
     'Every late loan today, most days late first',
   ),
+  interest(
+    'interest',
+    'Interest (by customer)',
+    'Each customer: interest total, paid, waived and left',
+  ),
+  penalty(
+    'penalty',
+    'Penalty (by customer)',
+    'Each customer: penalty total, paid, waived and left',
+  ),
   par(
     'par',
     'Portfolio at Risk',
@@ -43,7 +53,10 @@ enum ReportType {
   bool get needsRange => this == expected || this == collection || this == lent;
 
   /// Rows from `GET /reports/statement`.
-  bool get isStatement => needsRange || this == overdue;
+  bool get isStatement => needsRange || this == overdue || hasScope;
+
+  /// Open loans only, or all loans (interest and penalty reports).
+  bool get hasScope => this == interest || this == penalty;
 }
 
 /// Rows and totals of one statement report (shape depends on [type]).
@@ -55,6 +68,8 @@ class ReportStatement extends Equatable {
     this.to,
     required this.rows,
     required this.totals,
+    this.customers = const [],
+    this.allLoans = false,
   });
 
   factory ReportStatement.fromJson(Map<String, dynamic> j) => ReportStatement(
@@ -67,6 +82,11 @@ class ReportStatement extends Equatable {
         Map<String, dynamic>.from(r as Map),
     ],
     totals: Map<String, dynamic>.from(j['totals'] as Map? ?? const {}),
+    customers: [
+      for (final c in (j['customers'] as List? ?? const []))
+        Map<String, dynamic>.from(c as Map),
+    ],
+    allLoans: j['scope'] == 'all',
   );
 
   final ReportType type;
@@ -76,6 +96,21 @@ class ReportStatement extends Equatable {
   final List<Map<String, dynamic>> rows;
   final Map<String, dynamic> totals;
 
+  /// Interest / penalty reports: one subtotal per customer, in row order.
+  final List<Map<String, dynamic>> customers;
+
+  /// Interest / penalty reports: closed loans included.
+  final bool allLoans;
+
   @override
-  List<Object?> get props => [type, asOf, from, to, rows, totals];
+  List<Object?> get props => [
+    type,
+    asOf,
+    from,
+    to,
+    rows,
+    totals,
+    customers,
+    allLoans,
+  ];
 }

@@ -23,8 +23,8 @@ const create = async (owner, body) => {
   if (res.status !== 201) throw new Error(`loan ${res.status} ${JSON.stringify(res.body)}`);
   return res.body.data.loan;
 };
-const pay = async (owner, id, amount, date) => {
-  const res = await api().post(`/api/v1/loans/${id}/payments`).set(auth(owner)).send({ mode: 'cash', amount, date });
+const pay = async (owner, id, amount, date, purpose = 'kisht') => {
+  const res = await api().post(`/api/v1/loans/${id}/payments`).set(auth(owner)).send({ mode: 'cash', amount, date, purpose });
   if (res.status !== 201) throw new Error(`pay ${res.status} ${JSON.stringify(res.body)}`);
   return res.body.data.payment;
 };
@@ -69,7 +69,8 @@ describe('GET /reports/kamai', () => {
     }));
     await pay(owner, loan.id, 9833.33, '2025-02-10'); // kisht 1 on time
     await pay(owner, loan.id, 9833.33, '2025-03-10'); // kisht 2 on time
-    await pay(owner, loan.id, 10333.33, '2025-04-20'); // kisht 3, 10 days late: + ₹500 penalty
+    await pay(owner, loan.id, 9833.33, '2025-04-20'); // kisht 3, 10 days late: + ₹500 penalty …
+    await pay(owner, loan.id, 500, '2025-04-20', 'penalty'); // … paid on its own (owner, 6 Dec 2026)
 
     const k = await kamai(owner, '?year=2025');
     expect(k.year).toBe(2025);

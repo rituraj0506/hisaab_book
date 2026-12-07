@@ -8,6 +8,7 @@ import 'package:hisabbook/core/network/dio_client.dart';
 import 'package:hisabbook/core/network/secure_storage.dart';
 import 'package:hisabbook/core/theme/app_theme.dart';
 import 'package:hisabbook/features/reports/data/models/kamai_models.dart';
+import 'package:hisabbook/features/reports/data/models/monthly_models.dart';
 import 'package:hisabbook/features/reports/data/models/par_models.dart';
 import 'package:hisabbook/features/reports/data/models/statement_models.dart';
 import 'package:hisabbook/features/reports/data/reports_repository_impl.dart';
@@ -288,6 +289,7 @@ Map<String, dynamic> sampleStatementJson(ReportType type, {int rows = 2}) {
       {'count': rows, 'overdue': 2200.0 * rows, 'balance': 11000.0 * rows},
     ),
   };
+  if (type.hasScope) return perCustomerJson(type);
   return {
     'type': type.api,
     'asOf': '2027-01-31',
@@ -297,10 +299,97 @@ Map<String, dynamic> sampleStatementJson(ReportType type, {int rows = 2}) {
   };
 }
 
+/// Interest / penalty report: Amit has two loans (subtotal), Sandeep one.
+Map<String, dynamic> perCustomerJson(ReportType type, {bool allLoans = false}) {
+  Map<String, dynamic> row(
+    String id,
+    String name,
+    String loan,
+    double total,
+    double paid,
+    double waived,
+  ) => {
+    'borrowerId': id,
+    'borrower': name,
+    'mobile': '98$id',
+    'loanNumber': loan,
+    'kind': 'emi',
+    'status': 'active',
+    'givenOn': '2026-12-01',
+    'total': total,
+    'paid': paid,
+    'waived': waived,
+    'left': total - paid - waived,
+  };
+  return {
+    'type': type.api,
+    'asOf': '2027-01-31',
+    'from': null,
+    'to': null,
+    'scope': allLoans ? 'all' : 'open',
+    'rows': [
+      row('1', 'Amit', 'Loan-1', 18000, 3000, 0),
+      row('1', 'Amit', 'Loan-2', 9000, 0, 0),
+      row('2', 'Sandeep', 'Loan-3', 18000, 18000, 0),
+    ],
+    'customers': [
+      {
+        'borrowerId': '1',
+        'borrower': 'Amit',
+        'mobile': '981',
+        'loans': 2,
+        'total': 27000,
+        'paid': 3000,
+        'waived': 0,
+        'left': 24000,
+      },
+      {
+        'borrowerId': '2',
+        'borrower': 'Sandeep',
+        'mobile': '982',
+        'loans': 1,
+        'total': 18000,
+        'paid': 18000,
+        'waived': 0,
+        'left': 0,
+      },
+    ],
+    'totals': {
+      'customers': 2,
+      'loans': 3,
+      'total': 45000,
+      'paid': 21000,
+      'waived': 0,
+      'left': 24000,
+    },
+  };
+}
+
 class FakeReportsRepository implements ReportsRepository {
+  /// Months asked on the Graphs page.
+  final monthlyCalls = <DateTime>[];
+  Object? monthlyFailWith;
+
+  /// What the fake server sends for a month (default: [monthlyJson]).
+  Map<String, dynamic> Function(DateTime month)? monthlyFor;
+
+  @override
+  Future<MonthlyReport> monthly(DateTime month) async {
+    monthlyCalls.add(month);
+    if (monthlyFailWith != null) {
+      final e = monthlyFailWith!;
+      monthlyFailWith = null;
+      throw e;
+    }
+    return MonthlyReport.fromJson((monthlyFor ?? monthlyJson)(month));
+  }
+
   final calls = <(KamaiPeriod, int?)>[];
   Object? failWith;
   final statementCalls = <(ReportType, DateTime?, DateTime?)>[];
+
+  /// The "all loans" choice sent with each statement call.
+  final allLoansAsked = <bool>[];
   Object? statementFailWith;
 
   /// Rows the fake server sends for a statement (default: a few of each type).
@@ -311,8 +400,10 @@ class FakeReportsRepository implements ReportsRepository {
     ReportType type, {
     DateTime? from,
     DateTime? to,
+    bool allLoans = false,
   }) async {
     statementCalls.add((type, from, to));
+    allLoansAsked.add(allLoans);
     if (statementFailWith != null) {
       final e = statementFailWith!;
       statementFailWith = null;
@@ -497,4 +588,27 @@ void main() {
       expect(find.text('Profit in 2027'), findsOneWidget);
     });
   });
+}
+
+/// Graphs page sample: Jan 2027 = 30,000 + 12,000 + 2,000 + 1,000; Dec 2026 empty.
+/// Payments start in Nov 2026; "this month" is Jan 2027.
+Map<String, dynamic> monthlyJson(DateTime month) {
+  final ym = '${month.year}-${month.month.toString().padLeft(2, '0')}';
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final full = ym == '2027-01';
+  return {
+    'month': ym,
+    'label': '${names[month.month - 1]} ${month.year}',
+    'current': ym == '2027-01',
+    'firstMonth': '2026-11',
+    'lastMonth': '2027-01',
+    'collected': full
+        ? {'principal': 30000, 'interest': 12000, 'penalty': 2000, 'charges': 1000, 'total': 45000}
+        : ym == '2026-11'
+            ? {'principal': 9000, 'interest': 1000, 'penalty': 0, 'charges': 0, 'total': 10000}
+            : {'principal': 0, 'interest': 0, 'penalty': 0, 'charges': 0, 'total': 0},
+    'profit': full ? 15000 : (ym == '2026-11' ? 1000 : 0),
+    'payments': full ? 18 : (ym == '2026-11' ? 3 : 0),
+    'loans': full ? 9 : (ym == '2026-11' ? 1 : 0),
+  };
 }

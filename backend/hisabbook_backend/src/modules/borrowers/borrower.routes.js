@@ -10,7 +10,13 @@ const {
   borrowerIdParams,
   listBorrowersQuery,
 } = require('./borrower.validation');
+const { z } = require('zod');
 const { listLoansQuery } = require('../loans/loan.validation');
+const statementController = require('../statements/statement.controller');
+
+const statementQuery = z.object({
+  scope: z.enum(['all', 'open'], { error: 'Choose all or open' }).default('all'),
+});
 
 const router = express.Router();
 
@@ -19,6 +25,12 @@ router.use(asyncHandler(requireAuth));
 router.post('/', validate({ body: createBorrowerSchema }), asyncHandler(controller.create));
 router.get('/', validate({ query: listBorrowersQuery }), asyncHandler(controller.list));
 router.get('/:borrowerId', validate({ params: borrowerIdParams }), asyncHandler(controller.getOne));
+// Statement of every loan of the borrower (client requirement R4); a deleted borrower too.
+router.get(
+  '/:borrowerId/statement',
+  validate({ params: borrowerIdParams, query: statementQuery }),
+  asyncHandler(statementController.forBorrower),
+);
 router.patch(
   '/:borrowerId',
   validate({ params: borrowerIdParams, body: updateBorrowerSchema }),

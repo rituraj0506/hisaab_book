@@ -1,4 +1,5 @@
 import '../../loans/data/models/loan_preview.dart';
+import '../../documents/statement_models.dart';
 import '../data/models/payment_models.dart';
 
 /// Lender's penalty change: add on top of the automatic penalty, or waive.
@@ -9,10 +10,12 @@ typedef PaymentResult = ({LedgerEntry payment, LoanPreview loan});
 
 abstract class PaymentsRepository {
   /// The split of [amount] paid on [date]; nothing is saved.
+  /// [purpose]: the kisht (default) or only penalty (owner, 6 Dec 2026).
   Future<PaymentPreview> previewPayment(
     String loanId, {
     required double amount,
     required DateTime date,
+    PaymentPurpose purpose = PaymentPurpose.kisht,
   });
 
   /// Saves a payment. The same [idempotencyKey] again (retry, double tap)
@@ -24,6 +27,7 @@ abstract class PaymentsRepository {
     required PaymentMode mode,
     String? note,
     required String idempotencyKey,
+    PaymentPurpose purpose = PaymentPurpose.kisht,
   });
 
   /// Undoes the latest payment (within 7 days). Returns the loan after.
@@ -64,4 +68,13 @@ abstract class PaymentsRepository {
 
   /// The loan's money history, newest first.
   Future<List<LedgerEntry>> history(String loanId);
+
+  /// Statement of one loan (client requirement R4).
+  Future<Statement> loanStatement(String loanId);
+
+  /// Statement of every loan of a borrower ([openOnly]: only loans still open).
+  Future<Statement> borrowerStatement(
+    String borrowerId, {
+    bool openOnly = false,
+  });
 }

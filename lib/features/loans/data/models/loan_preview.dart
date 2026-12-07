@@ -78,7 +78,8 @@ class LoanInstallment extends Equatable {
   final double penaltyWaived;
   final double paid;
 
-  /// Still to collect on this kisht (amount + penalty − paid).
+  /// Still to collect on this kisht: interest + principal only. Penalty is
+  /// apart (owner, 6 Dec 2026) — see [penaltyLeft].
   final double due;
   final KishtStatus status;
 
@@ -190,6 +191,13 @@ class LoanPreview extends Equatable {
     this.interestAccrued = 0,
     this.principalOutstanding = 0,
     this.totalOutstanding = 0,
+    double? kishteLeft,
+    this.penaltyLeft = 0,
+    this.penaltyTotal = 0,
+    this.penaltyPaid = 0,
+    this.penaltyWaived = 0,
+    this.principalPaid = 0,
+    this.interestSummary = const InterestSummary(),
     this.paidTotal = 0,
     this.percentRepaid = 0,
     this.paidCount = 0,
@@ -204,7 +212,7 @@ class LoanPreview extends Equatable {
     this.byajPenaltyWaived = 0,
     this.byajLateMonths = 0,
     this.cancelReason,
-  });
+  }) : kishteLeft = kishteLeft ?? (totalOutstanding - penaltyLeft);
 
   factory LoanPreview.fromJson(Map<String, dynamic> j) {
     final closesIn = j['closesIn'] as Map<String, dynamic>?;
@@ -268,6 +276,13 @@ class LoanPreview extends Equatable {
       interestAccrued: _num(j['interestAccrued']),
       principalOutstanding: _num(j['principalOutstanding']),
       totalOutstanding: _num(j['totalOutstanding']),
+      kishteLeft: j['kishteLeft'] == null ? null : _num(j['kishteLeft']),
+      penaltyLeft: _num(j['penaltyLeft']),
+      penaltyTotal: _num(j['penaltyTotal']),
+      penaltyPaid: _num(j['penaltyPaid']),
+      penaltyWaived: _num(j['penaltyWaived']),
+      principalPaid: _num(j['principalPaid']),
+      interestSummary: InterestSummary.fromJson(j['interestSummary']),
       paidTotal: _num(j['paidTotal']),
       percentRepaid: (j['percentRepaid'] as num?)?.toInt() ?? 0,
       paidCount: (j['paidCount'] as num?)?.toInt() ?? 0,
@@ -342,7 +357,28 @@ class LoanPreview extends Equatable {
 
   // Progress as of today (saved loans).
   final double principalOutstanding;
+
+  /// Everything still owed: kishte + penalty + pending charges.
   final double totalOutstanding;
+
+  /// Kishte still owed (interest + principal; byaj + principal on byaj loans).
+  final double kishteLeft;
+
+  /// Penalty still owed, kept apart from the kishte (owner, 6 Dec 2026).
+  final double penaltyLeft;
+  final double penaltyTotal;
+  final double penaltyPaid;
+  final double penaltyWaived;
+
+  /// Principal paid back so far.
+  final double principalPaid;
+
+  /// Interest: total, paid, waived (settle discount), left.
+  final InterestSummary interestSummary;
+
+  /// Every kisht is paid; only penalty keeps the loan open.
+  bool get onlyPenaltyLeft =>
+      status == LoanStatus.active && kishteLeft <= 0.004 && penaltyLeft > 0;
   final double paidTotal;
   final int percentRepaid;
   final int paidCount;
@@ -442,6 +478,13 @@ class LoanPreview extends Equatable {
     nextByajDueOn,
     interestAccrued,
     totalOutstanding,
+    kishteLeft,
+    penaltyLeft,
+    penaltyTotal,
+    penaltyPaid,
+    penaltyWaived,
+    principalPaid,
+    interestSummary,
     paidTotal,
     percentRepaid,
     overdueCount,
@@ -454,4 +497,32 @@ class LoanPreview extends Equatable {
     byajPenaltyDue,
     byajPenaltyWaived,
   ];
+}
+
+/// A loan's interest: total (as scheduled; byaj counted up to today), paid, waived, left.
+class InterestSummary extends Equatable {
+  const InterestSummary({
+    this.total = 0,
+    this.paid = 0,
+    this.waived = 0,
+    this.left = 0,
+  });
+
+  factory InterestSummary.fromJson(Object? v) {
+    final m = v as Map<String, dynamic>? ?? const {};
+    return InterestSummary(
+      total: _num(m['total']),
+      paid: _num(m['paid']),
+      waived: _num(m['waived']),
+      left: _num(m['left']),
+    );
+  }
+
+  final double total;
+  final double paid;
+  final double waived;
+  final double left;
+
+  @override
+  List<Object?> get props => [total, paid, waived, left];
 }

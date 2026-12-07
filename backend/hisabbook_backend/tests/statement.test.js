@@ -170,3 +170,61 @@ describe('overdue', () => {
     expect((await ok(other, '?type=overdue')).rows).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Client requirements R2 / R3 (Step D): interest and penalty per customer.
+describe('interest and penalty reports', () => {
+  const late = (borrowerId, extra = {}) => loanA(borrowerId, { givenOn: addDays(TODAY, -70), ...extra });
+
+  test('interest: one row per loan, grouped by customer A–Z with subtotals; open loans by default', async () => {
+    const { owner, sandeep, amit } = await setup();
+    const a1 = await create(owner, late(amit.id));
+    await pay(owner, a1.id, 9833.33 * 2, TODAY); // 2 kishte → 3,000 interest
+    await create(owner, late(amit.id, { principal: 50000 })); // 9,000 interest, nothing paid
+    await create(owner, late(sandeep.id, { upfrontInterest: true })); // all 18,000 taken at payout
+    const done = await create(owner, late(sandeep.id));
+    await api().post(`/api/v1/loans/${done.id}/settle`).set(auth(owner)).send({ mode: 'cash', discount: 18000 });
+    const wrong = await create(owner, late(sandeep.id));
+    await api().post(`/api/v1/loans/${wrong.id}/cancel`).set(auth(owner)).send({ reason: 'Typo' });
+
+    const s = await ok(owner, '?type=interest');
+    expect(s).toMatchObject({ type: 'interest', scope: 'open', from: null, to: null });
+    expect(s.rows.map((r) => [r.borrower, r.total, r.paid, r.waived, r.left])).toEqual([
+      ['Amit', 18000, 3000, 0, 15000],
+      ['Amit', 9000, 0, 0, 9000],
+      ['Sandeep', 18000, 18000, 0, 0],
+    ]);
+    expect(s.customers.map((c) => [c.borrower, c.loans, c.total, c.paid, c.left])).toEqual([
+      ['Amit', 2, 27000, 3000, 24000],
+      ['Sandeep', 1, 18000, 18000, 0],
+    ]);
+    expect(s.totals).toEqual({ customers: 2, loans: 3, total: 45000, paid: 21000, waived: 0, left: 24000 });
+
+    const all = await ok(owner, '?type=interest&scope=all');
+    expect(all.rows).toHaveLength(4); // + the settled loan; never the cancelled one
+    expect(all.rows.find((r) => r.status === 'closed')).toMatchObject({ total: 18000, paid: 0, waived: 18000, left: 0 });
+    expect(all.totals.waived).toBe(18000);
+  });
+
+  test('penalty: total / paid / waived / left per loan; loans without penalty are not listed', async () => {
+    const { owner, sandeep, amit } = await setup();
+    const loan = await create(owner, late(sandeep.id, { penalty: { amount: 500, graceDays: 0 } })); // 2 late → 1,000
+    await api().post(`/api/v1/loans/${loan.id}/payments`).set(auth(owner)).send({ mode: 'cash', amount: 300, purpose: 'penalty' });
+    await api().post(`/api/v1/loans/${loan.id}/penalties`).set(auth(owner))
+      .send({ action: 'waive', amount: 200, kishtNo: 2, reason: 'Good customer' });
+    await create(owner, late(amit.id)); // no penalty rule
+    const s = await ok(owner, '?type=penalty');
+    expect(s.rows).toHaveLength(1);
+    expect(s.rows[0]).toMatchObject({ borrower: 'Sandeep', total: 1000, paid: 300, waived: 200, left: 500 });
+    expect(s.totals).toEqual({ customers: 1, loans: 1, total: 1000, paid: 300, waived: 200, left: 500 });
+  });
+
+  test('no dates needed; bad scope 400; other lenders never', async () => {
+    const { owner, sandeep } = await setup();
+    await create(owner, late(sandeep.id, { penalty: { amount: 500, graceDays: 0 } }));
+    expect((await statement(owner, '?type=interest&scope=some')).status).toBe(400);
+    const other = await registerOwner();
+    expect((await ok(other, '?type=interest')).rows).toEqual([]);
+    expect((await ok(other, '?type=penalty')).totals).toMatchObject({ customers: 0, loans: 0, left: 0 });
+  });
+});
