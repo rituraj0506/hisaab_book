@@ -151,16 +151,20 @@ class _LoginPageState extends State<LoginPage> {
               ),
               validator: AuthValidators.loginPassword,
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () {},
-                child: const Text(
-                  'Forgot password?',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
+            // Hidden for now (owner, 8 Dec 2026): there is no password reset yet, and a
+            // button that does nothing confuses people. Bring it back with the reset
+            // flow in the next phase (BUG-2).
+            // Align(
+            //   alignment: Alignment.centerRight,
+            //   child: TextButton(
+            //     onPressed: () {},
+            //     child: const Text(
+            //       'Forgot password?',
+            //       style: TextStyle(fontWeight: FontWeight.w600),
+            //     ),
+            //   ),
+            // ),
+            const SizedBox(height: 16),
             BlocBuilder<AuthCubit, AuthState>(
               buildWhen: (a, b) => a.isLoading != b.isLoading,
               builder: (context, state) => FilledButton(

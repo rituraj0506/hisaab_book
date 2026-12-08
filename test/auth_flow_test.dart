@@ -500,7 +500,15 @@ void main() {
     });
   });
 
+  // Owner, 8 Dec 2026: hide "Forgot password?" until the reset flow exists.
+  testWidgets('login page: no "Forgot password?" for now', (tester) async {
+    await pumpApp(tester, AppServer());
+    expect(find.text('Forgot password?'), findsNothing);
+    expect(loginButton, findsOneWidget);
+  });
+
   // BUG-2 (found in Module 1): "Forgot password?" is a button that does nothing.
+  // Next phase: bring the button back with a real reset, then un-skip this.
   testWidgets('"Forgot password?" tells the user what to do', (tester) async {
     await pumpApp(tester, AppServer());
     await tester.tap(find.text('Forgot password?'));
