@@ -47,6 +47,10 @@ const borrowerSchema = new mongoose.Schema(
     // Set when the borrower is deleted after having loans: hidden, not erased,
     // so old loans keep their history and the borrower can be restored.
     archivedAt: { type: Date, default: null },
+    // Goes up by one each time a loan is made for this borrower. Delete only goes through
+    // if it is unchanged since delete checked "no active loans", so a loan made at the
+    // same moment is never left without its borrower (BUG-5). Missing on older records.
+    loanSeq: { type: Number },
     // Newest last; capped at HISTORY_LIMIT entries.
     history: { type: [historySchema], default: [] },
   },

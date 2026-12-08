@@ -84,6 +84,7 @@ class PaymentsRepositoryImpl implements PaymentsRepository {
     required double amount,
     int? kishtNo,
     required String reason,
+    String? idempotencyKey,
   }) async {
     final body = await _client.post(
       ApiEndPoint.loanPenalties(loanId),
@@ -93,6 +94,9 @@ class PaymentsRepositoryImpl implements PaymentsRepository {
         'kishtNo': ?kishtNo,
         'reason': reason.trim(),
       },
+      headers: idempotencyKey == null
+          ? null
+          : {'Idempotency-Key': idempotencyKey},
     );
     return LoanPreview.fromJson(_data(body)['loan'] as Map<String, dynamic>);
   }

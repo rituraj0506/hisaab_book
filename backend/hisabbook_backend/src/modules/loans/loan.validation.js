@@ -13,14 +13,21 @@ const {
 
 const MAX_PRINCIPAL = 100000000; // ₹10 crore
 
+const INDIA_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** The India date ("YYYY-MM-DD") of a moment in time, e.g. 7 Dec 20:30 UTC → "2026-12-08". */
+function indiaDate(moment) {
+  return INDIA_DAY.format(moment);
+}
+
 /** Today's date in India as "YYYY-MM-DD". */
 function todayInIndia() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+  return indiaDate(new Date());
 }
 
 const hasAtMostTwoDecimals = (v) => Math.abs(Math.round(v * 100) - v * 100) < 1e-6;
@@ -222,5 +229,6 @@ module.exports = {
   listLoansQuery,
   idempotencyKey,
   todayInIndia,
+  indiaDate,
   MAX_PRINCIPAL,
 };

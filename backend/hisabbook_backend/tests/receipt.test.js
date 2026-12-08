@@ -168,3 +168,47 @@ describe('balance after the payment (for the receipt)', () => {
     expect(old).toMatchObject({ receiptNo: null, balanceAfter: null, purpose: 'kisht' });
   });
 });
+
+// Module 8 (receipt) — more checks.
+describe('receipt numbers past 9999 and the balance printed', () => {
+  test('after R-9999 comes R-10000, then R-10001 (no wrap, no clash)', async () => {
+    const ReceiptCounter = require('../src/modules/payments/receipt_counter.model');
+    const { owner, borrower } = await setup();
+    const loan = await create(owner, loanA(borrower.id));
+    await pay(owner, loan.id, { amount: 1 }); // R-0001, makes the counter
+    await ReceiptCounter.updateMany({}, { $set: { seq: 9999 } });
+    const a = await pay(owner, loan.id, { amount: 1 });
+    const b = await pay(owner, loan.id, { amount: 1 });
+    expect(a.body.data.payment.receiptNo).toBe('R-10000');
+    expect(b.body.data.payment.receiptNo).toBe('R-10001');
+  });
+
+  test('every payment of a lender has its own number, also with undos in between', async () => {
+    const { owner, borrower } = await setup();
+    const loan = await create(owner, loanA(borrower.id));
+    const ids = [];
+    for (let i = 0; i < 6; i += 1) {
+      const res = await pay(owner, loan.id, { amount: 10 });
+      ids.push(res.body.data.payment.id);
+      if (i % 2 === 1) {
+        await api().post(`/api/v1/loans/${loan.id}/payments/${ids.pop()}/undo`).set(auth(owner)).send({ reason: 'Typed twice' });
+      }
+    }
+    const numbers = (await Transaction.find({ type: 'payment' }).lean()).map((t) => t.receiptNo);
+    expect(new Set(numbers).size).toBe(6);
+    expect(numbers.sort()).toEqual(['R-0001', 'R-0002', 'R-0003', 'R-0004', 'R-0005', 'R-0006']);
+  });
+
+  test('the balance on the receipt matches the loan right after the payment', async () => {
+    const { owner, borrower } = await setup();
+    const loan = await create(owner, loanA(borrower.id, { penalty: { amount: 300, graceDays: 0 } }));
+    const res = await pay(owner, loan.id, { amount: 5000 });
+    const after = (await api().get(`/api/v1/loans/${loan.id}`).set(auth(owner))).body.data.loan;
+    expect(res.body.data.payment.balanceAfter).toMatchObject({
+      kishteLeft: after.kishteLeft,
+      penaltyLeft: after.penaltyLeft,
+      total: after.totalOutstanding,
+      closed: false,
+    });
+  });
+});

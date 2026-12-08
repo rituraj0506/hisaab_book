@@ -8,7 +8,11 @@ class BorrowerProfileState extends Equatable {
     this.deleting = false,
     this.deleteResult,
     this.errorMessage,
+    this.gone = false,
   });
+
+  /// The server no longer has this borrower (removed on another phone).
+  final bool gone;
 
   final BorrowerModel borrower;
   final bool loading;
@@ -29,7 +33,9 @@ class BorrowerProfileState extends Equatable {
     BorrowerDeleteResult? deleteResult,
     String? errorMessage,
     bool clearError = false,
+    bool? gone,
   }) => BorrowerProfileState(
+    gone: gone ?? this.gone,
     borrower: borrower ?? this.borrower,
     loading: loading ?? this.loading,
     loaded: loaded ?? this.loaded,
@@ -46,5 +52,6 @@ class BorrowerProfileState extends Equatable {
     deleting,
     deleteResult,
     errorMessage,
+    gone,
   ];
 }

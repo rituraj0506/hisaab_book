@@ -1,0 +1,167 @@
+/**
+ * Module 13 (whole app) — one sweep over EVERY API route:
+ *  1. the list below is the full list (a new route fails this test until it is added here);
+ *  2. without login every route but register / login / refresh / logout answers 401;
+ *  3. lender B, using lender A's ids, gets 404 on every route with an id, never sees A's
+ *     names, mobiles or loan numbers anywhere, and A's data does not change at all.
+ */
+const fs = require('fs');
+const path = require('path');
+const mongoose = require('mongoose');
+const { startDb, stopDb, clearDb, api, registerOwner, createBorrower } = require('./helpers');
+const { todayInIndia } = require('../src/modules/loans/loan.validation');
+const { addDays } = require('../src/modules/loans/engine');
+
+beforeAll(startDb);
+afterAll(stopDb);
+beforeEach(clearDb);
+
+const TODAY = todayInIndia();
+const PUBLIC = new Set(['POST /auth/register', 'POST /auth/login', 'POST /auth/refresh', 'POST /auth/logout']);
+
+/** Every route, with a body that would be valid, so only ownership can refuse it. */
+const ROUTES = [
+  ['POST', '/auth/register', () => ({})],
+  ['POST', '/auth/login', () => ({})],
+  ['POST', '/auth/refresh', () => ({})],
+  ['POST', '/auth/logout', () => ({})],
+  ['GET', '/auth/me'],
+  ['GET', '/users/me'],
+  ['PATCH', '/users/me', () => ({ name: 'Changed Name' })],
+  ['POST', '/borrowers', () => ({ name: 'New One', mobile: '9000000123' })],
+  ['GET', '/borrowers'],
+  ['GET', '/borrowers/:borrowerId'],
+  ['GET', '/borrowers/:borrowerId/statement'],
+  ['PATCH', '/borrowers/:borrowerId', () => ({ name: 'Hacked' })],
+  ['DELETE', '/borrowers/:borrowerId'],
+  ['POST', '/borrowers/:deletedBorrowerId/restore', () => ({})],
+  ['GET', '/borrowers/:borrowerId/loans'],
+  ['POST', '/loans/preview', (a) => ({ ...emi(a.borrowerId) })],
+  ['GET', '/loans/next-number'],
+  ['GET', '/loans/counts'],
+  ['POST', '/loans', (a) => emi(a.borrowerId)],
+  ['GET', '/loans'],
+  ['GET', '/loans/:loanId'],
+  ['POST', '/loans/:loanId/payments/preview', () => ({ amount: 100 })],
+  ['POST', '/loans/:loanId/payments', () => ({ amount: 100, mode: 'cash' })],
+  ['POST', '/loans/:loanId/payments/:paymentId/undo', () => ({ reason: 'Not mine' })],
+  ['POST', '/loans/:loanId/penalties', () => ({ action: 'add', amount: 10, kishtNo: 1, reason: 'Not mine' })],
+  ['GET', '/loans/:loanId/settlement'],
+  ['POST', '/loans/:loanId/settle', () => ({ mode: 'cash' })],
+  ['POST', '/loans/:loanId/cancel', () => ({ reason: 'Not mine' })],
+  ['GET', '/loans/:loanId/transactions'],
+  ['GET', '/loans/:loanId/statement'],
+  ['GET', '/collections'],
+  ['GET', '/dashboard'],
+  ['GET', '/dashboard/summary'],
+  ['GET', '/reports/kamai'],
+  ['GET', '/reports/par'],
+  ['GET', `/reports/statement?type=collection&from=${addDays(TODAY, -60)}&to=${TODAY}`],
+  ['GET', '/reports/monthly'],
+];
+
+const emi = (borrowerId) => ({
+  kind: 'emi',
+  borrowerId,
+  principal: 10000,
+  givenOn: addDays(TODAY, -20),
+  interest: { mode: 'rate', ratePercent: 12, ratePer: 'loan' },
+  emi: { count: 5, frequency: 'weekly' },
+  penalty: { amount: 50, graceDays: 0 },
+});
+
+/** Routes as written in the route files (method + full path, no query). */
+function routesInCode() {
+  const base = path.join(__dirname, '../src');
+  const mounts = {};
+  const index = fs.readFileSync(path.join(base, 'routes/index.js'), 'utf8');
+  for (const m of index.matchAll(/const (\w+) = require\('\.\.\/modules\/([\w/.]+)'\)/g)) mounts[m[1]] = { file: m[2] };
+  for (const m of index.matchAll(/router\.use\('([^']+)', (\w+)\)/g)) mounts[m[2]].at = m[1];
+  const out = [];
+  for (const { file, at } of Object.values(mounts)) {
+    const src = fs.readFileSync(path.join(base, 'modules', `${file}.js`), 'utf8');
+    for (const m of src.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']*)'/g)) {
+      out.push(`${m[1].toUpperCase()} ${at}${m[2] === '/' ? '' : m[2]}`);
+    }
+  }
+  return out.sort();
+}
+
+const fill = (p, ids) => p
+  .replace(':deletedBorrowerId', ids.deletedBorrowerId)
+  .replace(':borrowerId', ids.borrowerId)
+  .replace(':loanId', ids.loanId)
+  .replace(':paymentId', ids.paymentId);
+
+function call(method, url, token, body) {
+  let req = api()[method.toLowerCase()](`/api/v1${url}`);
+  if (token) req = req.set('Authorization', token);
+  if (method !== 'GET' && method !== 'DELETE') req = req.send(body ?? {});
+  return req;
+}
+
+/** Everything of lender A in the database, to prove nothing changed. */
+async function snapshot(ownerId) {
+  const out = {};
+  for (const name of ['borrowers', 'loans', 'transactions', 'users']) {
+    const filter = name === 'users' ? { _id: new mongoose.Types.ObjectId(ownerId) } : { ownerId: new mongoose.Types.ObjectId(ownerId) };
+    const docs = await mongoose.connection.db.collection(name).find(filter).sort({ _id: 1 }).toArray();
+    out[name] = JSON.stringify(docs.map(({ refreshSessions, lastLoginAt, ...d }) => d));
+  }
+  return out;
+}
+
+test('the list above has every route in the code (add new routes here)', () => {
+  const listed = ROUTES.map(([m, p]) => `${m} ${p.split('?')[0].replace(':deletedBorrowerId', ':borrowerId')}`).sort();
+  expect(listed).toEqual(routesInCode());
+});
+
+test('without login: 401 on every route except register / login / refresh / logout', async () => {
+  const ids = { borrowerId: new mongoose.Types.ObjectId().toString(), deletedBorrowerId: new mongoose.Types.ObjectId().toString(), loanId: new mongoose.Types.ObjectId().toString(), paymentId: new mongoose.Types.ObjectId().toString() };
+  for (const [method, p, body] of ROUTES) {
+    const key = `${method} ${p.split('?')[0]}`;
+    if (PUBLIC.has(key)) continue;
+    const res = await call(method, fill(p, ids), null, body?.(ids));
+    expect([key, res.status]).toEqual([key, 401]);
+  }
+});
+
+test("lender B with lender A's ids: 404 everywhere, never A's data, A unchanged", async () => {
+  // Lender A: a borrower with a loan and a payment, and a deleted borrower.
+  const a = await registerOwner({ name: 'Lender A' });
+  const borrower = await createBorrower(a, { name: 'Zorawar Secretname', mobile: '9123499999' });
+  const loanRes = await api().post('/api/v1/loans').set('Authorization', a.auth).send({ ...emi(borrower.id), loanNumber: 'SECRETA-1' });
+  const loan = loanRes.body.data.loan;
+  const payRes = await api().post(`/api/v1/loans/${loan.id}/payments`).set('Authorization', a.auth).send({ amount: 500, mode: 'cash' });
+  const gone = await createBorrower(a, { name: 'Vanished Secretname', mobile: '9123488888' });
+  await api().post('/api/v1/loans').set('Authorization', a.auth).send(emi(gone.id)).then(async (r) => {
+    const l = r.body.data.loan;
+    await api().post(`/api/v1/loans/${l.id}/cancel`).set('Authorization', a.auth).send({ reason: 'Wrong loan' });
+  });
+  await api().delete(`/api/v1/borrowers/${gone.id}`).set('Authorization', a.auth);
+  const ids = { borrowerId: borrower.id, deletedBorrowerId: gone.id, loanId: loan.id, paymentId: payRes.body.data.payment.id };
+  const secrets = ['Secretname', '9123499999', '9123488888', 'SECRETA-1', borrower.id, loan.id, gone.id];
+
+  // Lender B has a borrower of their own, so lists are not simply empty.
+  const b = await registerOwner({ name: 'Lender B' });
+  const bBorrower = await createBorrower(b, { name: 'B Person' });
+  const before = await snapshot(a.user.id);
+
+  for (const [method, p, body] of ROUTES) {
+    const key = `${method} ${p.split('?')[0]}`;
+    if (PUBLIC.has(key)) continue;
+    const hasId = /:(\w*[bB]orrowerId|loanId|paymentId)/.test(p);
+    // Body routes that take a borrower in the body use A's borrower too.
+    const res = await call(method, fill(p, ids), b.auth, body?.({ borrowerId: borrower.id }));
+    if (hasId || key === 'POST /loans' || key === 'POST /loans/preview') {
+      expect([key, res.status]).toEqual([key, 404]);
+    } else {
+      expect([key, res.status < 500]).toEqual([key, true]);
+    }
+    const text = JSON.stringify(res.body);
+    for (const s of secrets) expect([key, text.includes(s)]).toEqual([key, false]);
+  }
+
+  expect(await snapshot(a.user.id)).toEqual(before);
+  expect(bBorrower).toBeTruthy();
+}, 180000);

@@ -293,7 +293,10 @@ function planSettlement(loan, discountPaise, dateYmd) {
 async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = false } = {}) {
   if (idempotencyKey) {
     const existing = await Transaction.findOne({ ownerId, idempotencyKey }).lean();
-    if (existing) return replay(ownerId, existing);
+    if (existing) {
+      assertSameRequest(existing, loanId, input, settle);
+      return replay(ownerId, existing);
+    }
   }
 
   const session = await mongoose.startSession();
@@ -363,6 +366,7 @@ async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = fa
   } catch (err) {
     if (idempotencyKey && err && err.code === 11000 && err.keyPattern?.idempotencyKey) {
       const existing = await Transaction.findOne({ ownerId, idempotencyKey }).lean();
+      assertSameRequest(existing, loanId, input, settle);
       return replay(ownerId, existing);
     }
     throw err;
@@ -416,6 +420,32 @@ function balanceAfterView(b) {
     late: { amount: paiseToRupees(b.overduePaise ?? 0), count: b.overdueCount ?? 0 },
     nextDue: b.nextDueOn ? { dueOn: b.nextDueOn, amount: paiseToRupees(b.nextDueAmountPaise) } : null,
   };
+}
+
+/**
+ * A repeated Idempotency-Key must come with the same request (BUG-12): same loan, kisht /
+ * penalty / settle, date, mode, and amount (settle: discount). Otherwise the first payment
+ * would be shown as if this different one was saved.
+ */
+function assertSameRequest(existing, loanId, input, settle) {
+  const purpose = settle ? 'settle' : (input.purpose ?? 'kisht');
+  const same =
+    String(existing.loanId) === String(loanId) &&
+    (existing.purpose ?? 'kisht') === purpose &&
+    formatDate(existing.date) === input.date &&
+    existing.mode === input.mode &&
+    (settle
+      ? (existing.allocation?.discountPaise ?? 0) === Math.round((input.discount ?? 0) * 100)
+      : existing.amountPaise === Math.round(input.amount * 100));
+  if (same) return;
+  const amount = `₹${(existing.amountPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const receipt = existing.receiptNo ? ` (receipt ${existing.receiptNo})` : '';
+  throw ApiError.conflict(
+    String(existing.loanId) === String(loanId)
+      ? `${amount} was already saved for this loan a moment ago${receipt}. Check History before collecting again.`
+      : 'This payment was already saved on another loan. Close this and try again.',
+    { code: 'PAYMENT_ALREADY_SAVED', data: { paymentId: existing._id.toString() } },
+  );
 }
 
 async function replay(ownerId, existing) {
@@ -542,8 +572,33 @@ async function undoPayment(ownerId, loanId, paymentId, { reason }) {
  * The lender adds penalty (on top of the automatic one) or waives some/all of it, with a reason.
  * EMI / one-time loans: per kisht (kishtNo). Byaj loans: for the loan.
  */
-async function adjustPenalty(ownerId, loanId, { action, amount, kishtNo, reason }) {
+/**
+ * A penalty change sent again with the same Idempotency-Key (BUG-13): the same change →
+ * nothing new (the loan as it is now); a different change → 409.
+ */
+async function penaltyReplay(ownerId, loanId, existing, { action, amountPaise, kishtNo }) {
+  const type = action === 'waive' ? TRANSACTION_TYPE.PENALTY_WAIVED : TRANSACTION_TYPE.PENALTY_ADDED;
+  const same =
+    String(existing.loanId) === String(loanId) &&
+    existing.type === type &&
+    existing.amountPaise === amountPaise &&
+    (existing.kishtNo ?? null) === (kishtNo ?? null);
+  if (!same) {
+    throw ApiError.conflict('This penalty change was already saved a moment ago. Check History before trying again.', {
+      code: 'PENALTY_ALREADY_SAVED',
+    });
+  }
+  const loan = await loanRepository.findOne(ownerId, existing.loanId);
+  return { loan: loanService.toLoanResponse(loan, today()), replayed: true };
+}
+
+async function adjustPenalty(ownerId, loanId, { action, amount, kishtNo, reason }, { idempotencyKey } = {}) {
   const amountPaise = rupeesToPaise(amount);
+  const asked = { action, amountPaise, kishtNo };
+  if (idempotencyKey) {
+    const existing = await Transaction.findOne({ ownerId, idempotencyKey }).lean();
+    if (existing) return penaltyReplay(ownerId, loanId, existing, asked);
+  }
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
@@ -605,11 +660,18 @@ async function adjustPenalty(ownerId, loanId, { action, amount, kishtNo, reason 
             amountPaise,
             kishtNo: kindOf(loan) === LOAN_KIND.BYAJ ? undefined : kishtNo,
             reason,
+            idempotencyKey,
           },
         ],
         { session },
       );
     });
+  } catch (err) {
+    if (idempotencyKey && err && err.code === 11000 && err.keyPattern?.idempotencyKey) {
+      const existing = await Transaction.findOne({ ownerId, idempotencyKey }).lean();
+      return penaltyReplay(ownerId, loanId, existing, asked);
+    }
+    throw err;
   } finally {
     await session.endSession();
   }

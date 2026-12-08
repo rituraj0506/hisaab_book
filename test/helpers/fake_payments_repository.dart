@@ -169,6 +169,12 @@ class FakePaymentsRepository implements PaymentsRepository {
 
   final penalties = <({PenaltyAction action, double amount, int? kishtNo, String reason})>[];
 
+  /// The Idempotency-Key sent with each penalty change.
+  final penaltyKeys = <String?>[];
+
+  /// Fail the next penalty change with this.
+  Object? failPenaltyWith;
+
   /// The loan the server sends back after a penalty change (default: unchanged).
   LoanPreview Function(PenaltyAction action, double amount, int? kishtNo)? afterPenalty;
 
@@ -179,7 +185,14 @@ class FakePaymentsRepository implements PaymentsRepository {
     required double amount,
     int? kishtNo,
     required String reason,
+    String? idempotencyKey,
   }) async {
+    penaltyKeys.add(idempotencyKey);
+    if (failPenaltyWith != null) {
+      final e = failPenaltyWith!;
+      failPenaltyWith = null;
+      throw e;
+    }
     penalties.add((action: action, amount: amount, kishtNo: kishtNo, reason: reason));
     entries.insert(
       0,

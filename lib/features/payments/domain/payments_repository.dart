@@ -38,13 +38,15 @@ abstract class PaymentsRepository {
   });
 
   /// Lender adds penalty or waives some/all of it ([kishtNo] for EMI / one-time
-  /// loans, null for byaj). Returns the loan after.
+  /// loans, null for byaj). Returns the loan after. The same [idempotencyKey]
+  /// sent again (a retry after a timeout) never changes the penalty twice.
   Future<LoanPreview> adjustPenalty(
     String loanId, {
     required PenaltyAction action,
     required double amount,
     int? kishtNo,
     required String reason,
+    String? idempotencyKey,
   });
 
   /// What closing the loan on [date] takes, and the most interest that can be let go.

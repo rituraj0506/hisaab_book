@@ -123,8 +123,10 @@ class _RegisterPageState extends State<RegisterPage> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                // Wrap, not Row: with large phone text the link moves to the next line.
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const Text(
                       'Already have an account?',

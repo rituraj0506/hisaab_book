@@ -359,51 +359,62 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
               style: const TextStyle(color: AppColors.textSecondary),
             ),
           ],
-          if (problem != null || _error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                problem ?? _error!,
-                style: const TextStyle(
-                  color: AppColors.danger,
-                  fontWeight: FontWeight.w600,
+        ],
+      ),
+      // The reason the button is off or why making the file failed stays right above
+      // the pinned button, always in sight (BUG-18).
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (problem != null || _error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  problem ?? _error!,
+                  style: const TextStyle(
+                    color: AppColors.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: _working || problem != null ? null : _make,
+                style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                icon: _working
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        _format == ReportFormat.pdf
+                            ? Icons.picture_as_pdf_rounded
+                            : Icons.table_chart_rounded,
+                      ),
+                label: Text(
+                  _working
+                      ? 'Making ${_format.label}…'
+                      : 'Make ${_format.label} and share',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: SizedBox(
-          height: 52,
-          child: FilledButton.icon(
-            onPressed: _working || problem != null ? null : _make,
-            style: FilledButton.styleFrom(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-            icon: _working
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white,
-                    ),
-                  )
-                : Icon(
-                    _format == ReportFormat.pdf
-                        ? Icons.picture_as_pdf_rounded
-                        : Icons.table_chart_rounded,
-                  ),
-            label: Text(
-              _working
-                  ? 'Making ${_format.label}…'
-                  : 'Make ${_format.label} and share',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-          ),
+          ],
         ),
       ),
     );

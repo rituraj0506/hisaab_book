@@ -62,6 +62,11 @@ void main() {
 
     await repo.adjustPenalty('l1', action: PenaltyAction.add, amount: 50, reason: 'visit');
     expect(adapter.requests.last.data, {'action': 'add', 'amount': 50.0, 'reason': 'visit'}); // byaj: no kisht
+    expect(adapter.requests.last.headers['Idempotency-Key'], isNull);
+
+    // BUG-13: the dialog's key goes as a header.
+    await repo.adjustPenalty('l1', action: PenaltyAction.add, amount: 50, kishtNo: 1, reason: 'visit', idempotencyKey: 'pen-key-123456');
+    expect(adapter.requests.last.headers['Idempotency-Key'], 'pen-key-123456');
   });
 
   group('widgets', () {

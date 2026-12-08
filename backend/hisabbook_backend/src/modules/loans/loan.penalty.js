@@ -28,6 +28,15 @@ function effectiveKishte(loan, asOf) {
   });
 }
 
+/**
+ * Waive of one (effective) kisht as it counts now: at most the penalty still there after
+ * what was paid. A waive can be bigger when the automatic penalty went away later (a
+ * back-dated payment showed the kisht was paid in time) — BUG-14. The history keeps the
+ * full waive entry; totals use this, so total = paid + waived + left always holds.
+ */
+const kishtPenaltyWaivedPaise = (k) =>
+  Math.min(k.penaltyWaivedPaise ?? 0, Math.max(0, (k.penaltyPaise ?? 0) - (k.penaltyPaidPaise ?? 0)));
+
 /** Penalty still to collect on one (effective) kisht, never below 0. */
 const kishtPenaltyLeftPaise = (k) =>
   Math.max(0, (k.penaltyPaise ?? 0) - (k.penaltyPaidPaise ?? 0) - (k.penaltyWaivedPaise ?? 0));
@@ -81,4 +90,4 @@ function byajPenalty(loan, asOf) {
   };
 }
 
-module.exports = { effectiveKishte, kishtPenaltyLeftPaise, toStoredKishte, byajTerms, byajPenalty };
+module.exports = { effectiveKishte, kishtPenaltyLeftPaise, kishtPenaltyWaivedPaise, toStoredKishte, byajTerms, byajPenalty };

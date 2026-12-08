@@ -26,6 +26,12 @@ class BorrowerProfileUpdated extends BorrowerProfileResult {
   final BorrowerModel borrower;
 }
 
+/// The server no longer has this borrower (removed on another phone).
+class BorrowerProfileGone extends BorrowerProfileResult {
+  const BorrowerProfileGone(this.borrower);
+  final BorrowerModel borrower;
+}
+
 class BorrowerProfileRemoved extends BorrowerProfileResult {
   const BorrowerProfileRemoved(this.borrower, this.result);
   final BorrowerModel borrower;
@@ -78,6 +84,18 @@ class BorrowerProfilePage extends StatelessWidget {
                   : null,
             ),
           );
+      case BorrowerProfileGone(:final borrower):
+        list.removed(borrower.id);
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                '${borrower.name} is no longer in your list '
+                '(removed on another phone).',
+              ),
+            ),
+          );
       case null:
         break;
     }
@@ -87,18 +105,33 @@ class BorrowerProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocConsumer<BorrowerProfileCubit, BorrowerProfileState>(
       listenWhen: (a, b) =>
-          a.deleteResult != b.deleteResult || a.errorMessage != b.errorMessage,
+          a.deleteResult != b.deleteResult ||
+          a.errorMessage != b.errorMessage ||
+          a.gone != b.gone,
       listener: (context, state) {
         if (state.deleteResult != null) {
           Navigator.of(context)
               .pop(BorrowerProfileRemoved(state.borrower, state.deleteResult!));
-        } else if (state.errorMessage != null && state.loaded) {
+        } else if (state.gone) {
+          Navigator.of(context).pop(BorrowerProfileGone(state.borrower));
+        } else if (state.errorMessage != null) {
+          // Also when the first load fails: never pretend the old copy is fresh.
+          final cubit = context.read<BorrowerProfileCubit>();
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
               SnackBar(
                 content: Text(state.errorMessage!),
                 backgroundColor: AppColors.danger,
+                persist: false,
+                duration: const Duration(seconds: 8),
+                action: state.loaded
+                    ? null
+                    : SnackBarAction(
+                        label: 'Try again',
+                        textColor: Colors.white,
+                        onPressed: cubit.load,
+                      ),
               ),
             );
         }

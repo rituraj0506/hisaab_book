@@ -150,6 +150,8 @@ const loanSchema = new mongoose.Schema(
     cancelReason: { type: String, trim: true, maxlength: 200 },
     // Same key from the app twice (double tap, retry) returns the first loan instead of a second.
     idempotencyKey: { type: String, default: undefined },
+    // Hash of the loan details sent with that key: the same key with other details is refused (BUG-8).
+    idempotencyFingerprint: { type: String, default: undefined },
   },
   { timestamps: true },
 );

@@ -253,6 +253,77 @@ void main() {
       },
     );
 
+    test('refresh with no internet: error says so, still logged in', () async {
+      await storage.saveTokens(accessToken: 'old', refreshToken: 'r-old');
+      await storage.saveUser(jsonEncode(userJson()));
+      final (client, _) = build((o) {
+        if (o.path == ApiEndPoint.refreshToken) {
+          throw DioException(
+            requestOptions: o,
+            type: DioExceptionType.connectionError,
+          );
+        }
+        return unauthorized;
+      });
+      await expectLater(
+        client.get<dynamic>(ApiEndPoint.me),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.message,
+            'message',
+            'Cannot reach the server. Check your internet connection.',
+          ),
+        ),
+      );
+      expect(unauthorizedCalls, 0);
+      expect(await storage.refreshToken, 'r-old');
+      expect(await storage.user, isNotNull);
+    });
+
+    test('refresh hits a server error (500) or the limit (429): still logged in', () async {
+      for (final status in [500, 502, 429]) {
+        await storage.saveTokens(accessToken: 'old', refreshToken: 'r-old');
+        final (client, _) = build((o) => o.path == ApiEndPoint.refreshToken
+            ? (status, <String, dynamic>{'success': false, 'message': 'Busy $status'})
+            : unauthorized);
+        await expectLater(
+          client.get<dynamic>(ApiEndPoint.me),
+          throwsA(isA<ApiException>().having((e) => e.message, 'message', 'Busy $status')),
+        );
+        expect(unauthorizedCalls, 0, reason: '$status');
+        expect(await storage.refreshToken, 'r-old');
+      }
+    });
+
+    test('refresh refused with 403 (account disabled): signs out', () async {
+      await storage.saveTokens(accessToken: 'old', refreshToken: 'r-old');
+      final (client, _) = build((o) => o.path == ApiEndPoint.refreshToken
+          ? (403, <String, dynamic>{'success': false, 'message': 'This account is disabled'})
+          : unauthorized);
+      await expectLater(client.get<dynamic>(ApiEndPoint.me), throwsA(anything));
+      expect(unauthorizedCalls, 1);
+      expect(await storage.accessToken, isNull);
+    });
+
+    test('refresh answer without a token: signs out', () async {
+      await storage.saveTokens(accessToken: 'old', refreshToken: 'r-old');
+      final (client, _) = build((o) => o.path == ApiEndPoint.refreshToken
+          ? (200, <String, dynamic>{'success': true, 'data': <String, dynamic>{}})
+          : unauthorized);
+      await expectLater(client.get<dynamic>(ApiEndPoint.me), throwsA(anything));
+      expect(unauthorizedCalls, 1);
+    });
+
+    test('new token also refused on retry: signs out (no loop)', () async {
+      await storage.saveTokens(accessToken: 'old', refreshToken: 'r-old');
+      final (client, adapter) = build((o) => o.path == ApiEndPoint.refreshToken
+          ? (200, session('new', 'r-new'))
+          : unauthorized);
+      await expectLater(client.get<dynamic>(ApiEndPoint.me), throwsA(anything));
+      expect(adapter.paths, [ApiEndPoint.me, ApiEndPoint.refreshToken, ApiEndPoint.me]);
+      expect(unauthorizedCalls, 1);
+    });
+
     test('no refresh token: signs out without calling refresh', () async {
       await storage.saveTokens(accessToken: 'old');
       final (client, adapter) = build((_) => unauthorized);

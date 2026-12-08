@@ -23,4 +23,15 @@ const authLimiter = rateLimit({
   message: message('Too many attempts. Please try again in 15 minutes.'),
 });
 
-module.exports = { apiLimiter, authLimiter };
+// Session refresh: every phone does this about every 15 minutes, and many phones can share
+// one IP (mobile networks). A stolen refresh token works only once, so a higher limit is safe.
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: () => env.isTest,
+  message: message('Too many attempts. Please try again in a few minutes.'),
+});
+
+module.exports = { apiLimiter, authLimiter, refreshLimiter };

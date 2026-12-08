@@ -116,6 +116,33 @@ void main() {
       expect(find.text('Settle loan early'), findsNothing);
     });
 
+    // BUG-15 (fixed): on a small phone with the keyboard open
+    // the "Collect … and close loan" button of the Settle sheet was below the fold.
+    testWidgets('small phone: the Settle button is pinned in sight (BUG-15)', (tester) async {
+      final payments = await openLoan(tester);
+      tester.view.physicalSize = const Size(640, 1136); // 320 × 568
+      tester.view.devicePixelRatio = 2;
+      await tester.pumpAndSettle();
+      await menu(tester, 'Settle loan early');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 500); // keyboard
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      // The form scrolls in the small space left; bring the chip into sight first.
+      await tester.ensureVisible(find.text('All interest ₹18,000'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All interest ₹18,000'));
+      await tester.pumpAndSettle();
+
+      final button = find.widgetWithText(FilledButton, 'Collect ₹1,00,000 and close loan');
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final keyboardTop = screen.height - 500 / tester.view.devicePixelRatio;
+      expect(tester.getRect(button).bottom, lessThanOrEqualTo(keyboardTop));
+      expect(tester.getRect(button).top, greaterThanOrEqualTo(0));
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(payments.settles.single.discount, 18000);
+    });
+
     testWidgets('discount above the interest left is stopped on the phone', (tester) async {
       await openLoan(tester);
       await menu(tester, 'Settle loan early');

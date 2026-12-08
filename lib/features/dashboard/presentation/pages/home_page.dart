@@ -5,6 +5,7 @@ import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../borrowers/presentation/pages/borrowers_page.dart';
+import '../../../borrowers/presentation/cubits/borrowers_cubit.dart';
 import '../../../loans/presentation/cubits/loans_list_cubit.dart';
 import '../cubits/dashboard_cubit.dart';
 import '../../../loans/presentation/pages/create_loan_page.dart';
@@ -29,6 +30,10 @@ class _HomePageState extends State<HomePage> {
   void _select(int i) {
     // Back on Home: numbers may have changed on another tab (payments, new loans).
     if (i == 0 && _index != 0) context.read<DashboardCubit>().load();
+    // Borrowers: loans and payments made elsewhere change their numbers.
+    if (i == 1 && _index != 1) context.read<BorrowersCubit>().refresh();
+    // Loans: same — payments elsewhere, kishte turning late (BUG-11).
+    if (i == 2 && _index != 2) context.read<LoansListCubit>().refresh();
     if (i == 3 && _index != 3) {
       context.read<ReportsCubit>().load();
       final par = context.read<ParCubit>();

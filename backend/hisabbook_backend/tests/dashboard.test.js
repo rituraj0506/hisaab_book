@@ -170,3 +170,76 @@ describe('GET /dashboard', () => {
     });
   });
 });
+
+// Module 11 (Home + Graphs) — Home, Graphs and the Profit report agree.
+describe('Home, Graphs and Profit agree', () => {
+  const paise = (r) => Math.round(r * 100);
+  const THIS_MONTH = TODAY.slice(0, 7);
+  const monthly = async (owner) =>
+    (await api().get(`/api/v1/reports/monthly?month=${THIS_MONTH}`).set(auth(owner))).body.data.monthly;
+  const kamaiThisMonth = async (owner) => {
+    const k = (await api().get('/api/v1/reports/kamai').set(auth(owner))).body.data.kamai;
+    return k.bars.find((b) => b.key === THIS_MONTH);
+  };
+
+  async function busyMonth() {
+    const { owner, sandeep, amit } = await setup();
+    // Given today: upfront interest and a file charge are cut from the payout.
+    const a = await create(owner, dailyLoan(sandeep.id, 0, {
+      upfrontInterest: true,
+      charges: [{ name: 'File', amount: 200 }],
+      penalty: { amount: 40, graceDays: 0 },
+    }));
+    const b = await create(owner, dailyLoan(amit.id, 0, {
+      charges: [{ name: 'Visit', amount: 150 }],
+      chargesCollection: 'separate',
+    }));
+    await pay(owner, b.id, 150); // the separate charge
+    await pay(owner, b.id, 2200);
+    await pay(owner, a.id, 1000);
+    await api().post(`/api/v1/loans/${a.id}/settle`).set(auth(owner)).send({ mode: 'cash', date: TODAY });
+    return { owner, a, b };
+  }
+
+  test('Home "collected this month" = the Graphs pie total', async () => {
+    const { owner } = await busyMonth();
+    const d = await dashboard(owner);
+    const m = await monthly(owner);
+    expect(paise(d.collectedThisMonth.amount)).toBe(paise(m.collected.total));
+    expect(d.collectedThisMonth.count).toBe(m.payments);
+  });
+
+  test('Profit this month = the pie\'s profit + what was cut at payout (upfront interest, charges)', async () => {
+    const { owner, a } = await busyMonth();
+    const m = await monthly(owner);
+    const k = await kamaiThisMonth(owner);
+    const cutAtPayout = paise(a.upfrontInterestAmount) + 20000; // ₹200 file charge cut
+    expect(paise(k.total)).toBe(paise(m.profit) + cutAtPayout);
+  });
+
+  test('loan book = the sum of every open loan; borrowers count only live ones', async () => {
+    const { owner, sandeep, amit } = await setup();
+    const x = await create(owner, dailyLoan(sandeep.id, 4, { penalty: { amount: 25, graceDays: 0 } }));
+    await create(owner, dailyLoan(sandeep.id, 2));
+    const gone = await createBorrower(owner, { name: 'Gone' });
+    await api().delete(`/api/v1/borrowers/${gone.id}`).set(auth(owner));
+    await pay(owner, x.id, 500);
+    const list = (await api().get('/api/v1/loans?status=active&limit=50').set(auth(owner))).body.data.items;
+    const d = await dashboard(owner);
+    expect(paise(d.loanBook.total)).toBe(list.reduce((t, l) => t + paise(l.totalOutstanding), 0));
+    expect(paise(d.loanBook.principal) + paise(d.loanBook.interest)).toBe(paise(d.loanBook.total));
+    expect(d.activeLoans).toBe(2);
+    expect(d.borrowers).toEqual({ total: 2, withOpenLoans: 1 }); // Gone erased; Amit has none
+    expect(amit).toBeTruthy();
+  });
+
+  test('a cancelled loan in "recent loans" says so; it is not in the loan book', async () => {
+    const { owner, sandeep } = await setup();
+    const l = await create(owner, dailyLoan(sandeep.id, 0));
+    await api().post(`/api/v1/loans/${l.id}/cancel`).set(auth(owner)).send({ reason: 'Wrong loan' });
+    const d = await dashboard(owner);
+    expect(d.recentLoans[0]).toMatchObject({ id: l.id, status: 'cancelled', totalOutstanding: 0 });
+    expect(d.loanBook.total).toBe(0);
+    expect(d.givenThisMonth.amount).toBe(0);
+  });
+});

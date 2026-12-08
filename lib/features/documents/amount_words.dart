@@ -12,7 +12,8 @@ String rupeesInWords(num amount) {
   }
   if (paise > 0) {
     if (rupees > 0) buffer.write(' and ');
-    buffer.write('${_belowHundred(paise)} paise');
+    // One paisa, two paise (BUG-16).
+    buffer.write('${_belowHundred(paise)} ${paise == 1 ? 'paisa' : 'paise'}');
   }
   buffer.write(' only');
   final text = buffer.toString();

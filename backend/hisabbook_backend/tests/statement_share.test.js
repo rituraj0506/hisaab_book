@@ -160,3 +160,73 @@ describe('GET /borrowers/:id/statement', () => {
     expect(s.totals).toMatchObject({ loans: 0, received: 0, totalLeft: 0 });
   });
 });
+
+// Module 9 (statement) — the numbers on a statement always agree with each other.
+describe('statement numbers agree', () => {
+  const paise = (r) => Math.round(r * 100);
+
+  async function busyLoan(owner, borrowerId, extra = {}) {
+    const loan = await create(owner, loanA(borrowerId, {
+      penalty: { amount: 250, graceDays: 0 },
+      charges: [{ name: 'File', amount: 300 }],
+      chargesCollection: 'separate',
+      ...extra,
+    }));
+    await pay(owner, loan.id, { amount: 300 }); // charges first
+    await pay(owner, loan.id, { amount: 12000 });
+    await pay(owner, loan.id, { amount: 250, purpose: 'penalty' });
+    const undone = await pay(owner, loan.id, { amount: 999 });
+    await api().post(`/api/v1/loans/${loan.id}/payments/${undone.id}/undo`).set(auth(owner)).send({ reason: 'Typed wrong' });
+    return loan;
+  }
+
+  test('received = interest + principal + penalty + charges; principal and interest match the loan', async () => {
+    const { owner, borrower } = await setup();
+    const loan = await busyLoan(owner, borrower.id);
+    const s = (await loanStatement(owner, loan.id)).body.data.statement;
+    const r = s.received;
+    expect(r.count).toBe(3); // the undone one is left out
+    expect(r.amount).toBe(12550);
+    expect(paise(r.amount)).toBe(paise(r.interest) + paise(r.principal) + paise(r.penalty) + paise(r.charges));
+    expect(r.principal).toBe(s.loan.principalPaid);
+    expect(r.interest).toBe(s.loan.interestSummary.paid);
+    expect(r.penalty).toBe(s.loan.penaltyPaid);
+    expect(paise(s.loan.totalOutstanding)).toBe(paise(s.loan.kishteLeft) + paise(s.loan.penaltyLeft) + paise(s.loan.pendingCharges));
+    // The undone payment shows as undone; no separate reversal row.
+    expect(s.transactions.filter((t) => t.reversed)).toHaveLength(1);
+    expect(s.transactions.some((t) => t.type === 'payment_reversal')).toBe(false);
+  }, 180000);
+
+  test('upfront interest counts as interest paid on the statement', async () => {
+    const { owner, borrower } = await setup();
+    const loan = await create(owner, loanA(borrower.id, { upfrontInterest: true }));
+    const s = (await loanStatement(owner, loan.id)).body.data.statement;
+    expect(s.loan.interestSummary).toMatchObject({ total: 18000, paid: 18000, left: 0 });
+  });
+
+  test('borrower statement totals are the sum of its loans (three loans, odd paise)', async () => {
+    const { owner, borrower } = await setup();
+    await busyLoan(owner, borrower.id);
+    const b = await create(owner, loanA(borrower.id, { principal: 3333.33, emi: { count: 7, frequency: 'weekly' } }));
+    await pay(owner, b.id, { amount: 101.01 });
+    const c = await create(owner, loanA(borrower.id, { principal: 5000 }));
+    await api().post(`/api/v1/loans/${c.id}/cancel`).set(auth(owner)).send({ reason: 'Wrong loan' });
+    const s = (await borrowerStatement(owner, borrower.id)).body.data.statement;
+    expect(s.loans).toHaveLength(2); // cancelled left out
+    const add = (f) => s.loans.reduce((t, p) => t + paise(f(p)), 0);
+    expect(paise(s.totals.loanAmount)).toBe(add((p) => p.loan.principal));
+    expect(paise(s.totals.received)).toBe(add((p) => p.received.amount));
+    expect(paise(s.totals.totalLeft)).toBe(add((p) => p.loan.totalOutstanding));
+    expect(paise(s.totals.penaltyLeft)).toBe(add((p) => p.loan.penaltyLeft));
+    expect(s.totals.openLoans).toBe(2);
+  }, 180000);
+
+  test('bad scope → 400; a cancelled loan still has its own statement', async () => {
+    const { owner, borrower } = await setup();
+    expect((await borrowerStatement(owner, borrower.id, '?scope=closed')).status).toBe(400);
+    const loan = await create(owner, loanA(borrower.id));
+    await api().post(`/api/v1/loans/${loan.id}/cancel`).set(auth(owner)).send({ reason: 'Wrong loan' });
+    const s = (await loanStatement(owner, loan.id)).body.data.statement;
+    expect(s.loan.status).toBe('cancelled');
+  });
+});

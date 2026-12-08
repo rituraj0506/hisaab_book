@@ -26,6 +26,19 @@ class BorrowersCubit extends Cubit<BorrowersState> {
     }
   }
 
+  /// Fresh numbers without a loading screen: the list stays while it loads,
+  /// and a failure keeps the list (pull down shows the error). If the list
+  /// never loaded, this is a normal [load].
+  Future<void> refresh() async {
+    if (state.status != BorrowersStatus.success) return load();
+    try {
+      final list = await _repository.getBorrowers();
+      emit(state.copyWith(status: BorrowersStatus.success, all: list));
+    } catch (_) {
+      // Keep what is on screen.
+    }
+  }
+
   void search(String query) => emit(state.copyWith(query: query));
 
   /// Puts a new or restored borrower at the top of the list.

@@ -193,6 +193,34 @@ void main() {
       await c.close();
     });
 
+    test('Collect tapped twice at once: the money is sent once', () async {
+      final c = make()..setAmount(5000);
+      await settle();
+      await Future.wait([c.save(), c.save()]);
+      expect(repo.collects, hasLength(1));
+      await c.close();
+    });
+
+    // BUG-12: after a timeout the lender may change the amount; the key stays (so a saved
+    // first try is never doubled) and the server's "already saved" message is shown.
+    test('changed amount after a failed try: same key, server message shown', () async {
+      final c = make()..setAmount(500);
+      await settle();
+      repo.failCollectWith = Exception('timeout');
+      await c.save();
+      c.setAmount(600);
+      await settle();
+      repo.failCollectWith = ApiException(
+        '₹500 was already saved for this loan a moment ago (receipt R-0007). Check History before collecting again.',
+        statusCode: 409,
+        code: 'PAYMENT_ALREADY_SAVED',
+      );
+      await c.save();
+      expect(c.state.saveError, contains('already saved'));
+      expect(repo.collects.map((x) => x.key), ['sheet-key', 'sheet-key']);
+      await c.close();
+    });
+
     test('changing the date asks again', () async {
       final c = make()..setAmount(100);
       await settle();

@@ -29,8 +29,16 @@ async function undo(req, res) {
 }
 
 async function penalty(req, res) {
-  const data = await paymentService.adjustPenalty(req.user.id, req.valid.params.loanId, req.valid.body);
-  return ApiResponse.ok(res, data, req.valid.body.action === 'waive' ? 'Penalty waived' : 'Penalty added');
+  const key = idempotencyKey.safeParse(req.get('Idempotency-Key') ?? undefined);
+  if (!key.success) throw ApiError.badRequest(key.error.issues[0].message);
+  const { loan, replayed } = await paymentService.adjustPenalty(
+    req.user.id,
+    req.valid.params.loanId,
+    req.valid.body,
+    { idempotencyKey: key.data },
+  );
+  const done = req.valid.body.action === 'waive' ? 'Penalty waived' : 'Penalty added';
+  return ApiResponse.ok(res, { loan }, replayed ? 'Already saved' : done);
 }
 
 async function settlement(req, res) {

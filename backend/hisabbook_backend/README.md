@@ -49,7 +49,7 @@ Login and register are limited to 20 tries per 15 minutes per IP.
 | GET | `/borrowers` | `search?` (name / mobile / city), `limit?`, `cursor?`, `status?` (`active` default, or `deleted`) |
 | GET | `/borrowers/:borrowerId` | includes `history` (edits, delete, restore; Aadhaar/PAN masked) |
 | PATCH | `/borrowers/:borrowerId` | any field; `null` removes an optional field; only real changes go to `history` |
-| DELETE | `/borrowers/:borrowerId` | 409 `BORROWER_HAS_ACTIVE_LOANS` if a loan is active; no loans ever → erased (`result: deleted`); only closed loans → hidden (`result: archived`) |
+| DELETE | `/borrowers/:borrowerId` | 409 `BORROWER_HAS_ACTIVE_LOANS` if a loan is active; no loans ever → erased (`result: deleted`); only closed loans → hidden (`result: archived`); 409 `BORROWER_CHANGED` if a loan was made for them while deleting (try again) |
 | POST | `/borrowers/:borrowerId/restore` | brings back an archived borrower; body may carry changed fields |
 | GET | `/borrowers/:borrowerId/loans` | `status?`, `limit?`, `cursor?` |
 
@@ -88,7 +88,7 @@ There is **no edit or delete** for a loan (owner decision P8).
 | GET | `/reports/par` | `bucket?` (current, 1-30, 31-60, 61-90, 91-180, 180+), `search?` → `{ asOf, loanBook: { amount, count }, par: [{ days: 1\|30\|90, count, amount, percent }], buckets: [{ key, label, count, overdueAmount, balance, percent }], bucket, items: [{ loan, days, bucket, overdueAmount, balance }] }` — balance = all still owed (P11) |
 | GET | `/reports/monthly` | `month?` (YYYY-MM, default this month) → `{ asOf, month, label, from, to, current, future, firstMonth, lastMonth, collected: { principal, interest, penalty, charges, total }, profit, payments, loans }` — money received in that month (payment date, undone payments left out) for the Graphs pie; amounts cut at payout are not here (they are in `/reports/kamai`) |
 | GET | `/reports/statement` | `type=expected\|collection\|lent\|overdue\|interest\|penalty`, `from`, `to` (YYYY-MM-DD, at most 1 year; not used for overdue / interest / penalty), `scope=open\|all` (interest / penalty only, default open) → `{ type, asOf, from, to, rows, totals }` (+ `scope` and `customers[]` subtotals for interest / penalty) — rows for the report PDF and Excel files |
-| POST | `/loans/:loanId/penalties` | `action (add\|waive), amount, kishtNo (EMI / one-time), reason` → `{ loan }` |
+| POST | `/loans/:loanId/penalties` | `action (add\|waive), amount, kishtNo (EMI / one-time), reason`; optional header `Idempotency-Key` (same key + same change → no second change, 200 "Already saved"; other change → 409 `PENALTY_ALREADY_SAVED`) → `{ loan }` |
 | GET | `/loans/:loanId/transactions` | the ledger, newest first: disbursal, payments, undos, penalty added / waived (`canUndo` on the payment that can be undone) |
 
 **Penalty:** the loan's rule (`penalty.amount` per late kisht / byaj month, `graceDays`) is applied

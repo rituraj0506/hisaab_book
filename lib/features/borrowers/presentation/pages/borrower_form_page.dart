@@ -33,7 +33,8 @@ class BorrowerFormPage extends StatefulWidget {
 
   /// Opens "Add Borrower" from any screen under Home. A saved (or restored)
   /// borrower goes to the top of the list and a "Give loan" shortcut shows.
-  static Future<void> openAdd(BuildContext context) async {
+  /// Returns the saved borrower (null if the page was left without saving).
+  static Future<BorrowerModel?> openAdd(BuildContext context) async {
     final borrowers = context.read<BorrowersCubit>();
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
@@ -41,7 +42,7 @@ class BorrowerFormPage extends StatefulWidget {
     // the result (a typed pushNamed<T> throws a type error here).
     final result =
         await navigator.pushNamed(AppRoutes.addBorrower) as BorrowerFormResult?;
-    if (result == null) return;
+    if (result == null) return null;
     final saved = result.borrower;
     borrowers.added(saved);
     messenger
@@ -60,6 +61,7 @@ class BorrowerFormPage extends StatefulWidget {
           ),
         ),
       );
+    return saved;
   }
 
   /// Opens "Edit Borrower". Returns the updated borrower, or null if closed.

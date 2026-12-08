@@ -169,6 +169,22 @@ describe('settle early', () => {
 
 // ---------------------------------------------------------------------------
 describe('cancel a wrong loan', () => {
+  // BUG-10 (fixed): "cancelled on" was the UTC day, so a loan cancelled between 00:00 and
+  // 05:30 India time showed the day before.
+  test.each([
+    ['2026-12-07T20:30:00Z', '2026-12-08'], // 8 Dec, 2:00 am in India
+    ['2026-12-07T18:29:00Z', '2026-12-07'], // 7 Dec, 11:59 pm in India
+    ['2026-12-07T18:30:00Z', '2026-12-08'], // 8 Dec, midnight in India
+  ])('cancelled at %s (UTC) shows the India day %s', async (moment, day) => {
+    const Loan = require('../src/modules/loans/loan.model');
+    const { owner, borrower } = await setup();
+    const loan = await createLoan(owner, loanA(borrower.id));
+    expect((await cancel(owner, loan.id)).status).toBe(200);
+    await Loan.updateOne({ _id: loan.id }, { cancelledAt: new Date(moment) });
+    const res = await api().get(`/api/v1/loans/${loan.id}`).set(auth(owner));
+    expect(res.body.data.loan.cancelledAt).toBe(day);
+  });
+
   test('no payments: cancelled, owes nothing, out of totals, kept in history', async () => {
     const { owner, borrower } = await setup();
     const loan = await createLoan(owner, loanA(borrower.id));

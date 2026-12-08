@@ -461,6 +461,32 @@ void main() {
       await cubit.close();
     });
 
+    // BUG-8: Save timed out but was saved; the lender changed the amount and saved again.
+    test('loan already saved with other details: server message shown, key kept (no second loan)', () async {
+      final cubit = make()..update((_) => draftA());
+      await settle();
+      for (var i = 0; i < 4; i++) {
+        cubit.next();
+      }
+      await settle();
+      repo.failCreateWith = ApiException(
+        'Loan-1 for ₹1,00,000 was already saved a moment ago. Check Loans before adding again.',
+        statusCode: 409,
+        code: 'LOAN_ALREADY_SAVED',
+      );
+      await cubit.save();
+      expect(cubit.state.saveStatus, SaveStatus.failure);
+      expect(
+        cubit.state.saveError,
+        'Loan-1 for ₹1,00,000 was already saved a moment ago. Check Loans before adding again.',
+      );
+      // Trying again still sends the same key: the server can never make a second loan.
+      repo.failCreateWith = ApiException('again', statusCode: 409, code: 'LOAN_ALREADY_SAVED');
+      await cubit.save();
+      expect(repo.creates.map((c) => c.$2), ['form-key-1', 'form-key-1']);
+      await cubit.close();
+    });
+
     test('cannot save while the numbers are not ready', () async {
       final cubit = make()..update((_) => draftA());
       expect(cubit.state.canSave, isFalse); // still loading

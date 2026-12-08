@@ -12,6 +12,11 @@ const loanRepository = {
     return Loan.create(data);
   },
 
+  /** Takes back a loan made a moment ago whose borrower was deleted meanwhile. */
+  removeJustCreated(ownerId, loanId) {
+    return Loan.deleteOne({ _id: loanId, ownerId });
+  },
+
   findOne(ownerId, loanId) {
     return Loan.findOne({ _id: loanId, ownerId }).populate('borrowerId', 'name mobile').lean();
   },

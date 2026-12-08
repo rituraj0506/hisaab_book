@@ -202,15 +202,21 @@ async function deleteBorrower(ownerId, borrowerId) {
   const counts = await loanRepository.countForBorrowers(ownerId, [borrower._id]);
   const pastLoans = counts.get(borrower._id.toString()) ?? 0;
 
-  if (pastLoans === 0) {
-    const erased = await borrowerRepository.hardDelete(ownerId, borrowerId);
-    if (!erased) throw ApiError.notFound('Borrower not found');
-    return { result: 'deleted', pastLoans };
+  // Delete only if no loan was made since the check above (BUG-5).
+  const seq = borrower.loanSeq;
+  const done =
+    pastLoans === 0
+      ? await borrowerRepository.hardDelete(ownerId, borrowerId, seq)
+      : await borrowerRepository.archive(ownerId, borrowerId, seq);
+  if (!done) {
+    if (await borrowerRepository.findOne(ownerId, borrowerId)) {
+      throw ApiError.conflict(`A loan was just added for ${borrower.name}. Check and try again.`, {
+        code: 'BORROWER_CHANGED',
+      });
+    }
+    throw ApiError.notFound('Borrower not found');
   }
-
-  const archived = await borrowerRepository.archive(ownerId, borrowerId);
-  if (!archived) throw ApiError.notFound('Borrower not found');
-  return { result: 'archived', pastLoans };
+  return { result: pastLoans === 0 ? 'deleted' : 'archived', pastLoans };
 }
 
 async function restoreBorrower(ownerId, borrowerId, requested = {}) {

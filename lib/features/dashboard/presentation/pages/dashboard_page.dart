@@ -36,6 +36,13 @@ class DashboardPage extends StatelessWidget {
   }
 
   /// Opens Collections, then refreshes Home (money may have come in there).
+  /// Add a borrower from Home; Home shows the borrower count, so ask again (BUG-17).
+  Future<void> _addBorrower(BuildContext context) async {
+    final cubit = context.read<DashboardCubit>();
+    final saved = await BorrowerFormPage.openAdd(context);
+    if (saved != null) cubit.load();
+  }
+
   Future<void> _collections(BuildContext context, CollectionView view) async {
     final cubit = context.read<DashboardCubit>();
     await CollectionsPage.open(context, view);
@@ -54,7 +61,7 @@ class DashboardPage extends StatelessWidget {
           label: 'Add Borrower',
           icon: Icons.person_add_alt_1_rounded,
           color: const Color(0xFF4338CA),
-          onTap: () => BorrowerFormPage.openAdd(context),
+          onTap: () => _addBorrower(context),
         ),
         FeatureItem(
           label: 'Collect Payment',
@@ -145,8 +152,7 @@ class DashboardPage extends StatelessWidget {
                           HomeHeader(
                             greeting: _greeting(),
                             name: name,
-                            onAddBorrower: () =>
-                                BorrowerFormPage.openAdd(context),
+                            onAddBorrower: () => _addBorrower(context),
                             onAccount: () => AccountSheet.show(context),
                           ),
                           const SizedBox(height: 18),

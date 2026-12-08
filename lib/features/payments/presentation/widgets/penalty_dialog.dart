@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -53,6 +55,15 @@ class PenaltyDialog extends StatefulWidget {
 class _PenaltyDialogState extends State<PenaltyDialog> {
   final _amount = TextEditingController();
   final _reason = TextEditingController();
+
+  /// One key for this dialog: Save again after a timeout never changes the
+  /// penalty twice (BUG-13).
+  final _key = _randomKey();
+
+  static String _randomKey() {
+    final r = Random.secure();
+    return List.generate(24, (_) => r.nextInt(16).toRadixString(16)).join();
+  }
   bool _saving = false;
   String? _error;
 
@@ -95,6 +106,7 @@ class _PenaltyDialogState extends State<PenaltyDialog> {
         amount: parseAmount(_amount.text)!,
         kishtNo: widget.kishtNo,
         reason: _reason.text,
+        idempotencyKey: _key,
       );
       if (mounted) Navigator.of(context).pop(loan);
     } catch (e) {

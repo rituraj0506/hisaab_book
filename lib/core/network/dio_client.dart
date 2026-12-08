@@ -72,8 +72,11 @@ class ApiException implements Exception {
 /// automatic token refresh.
 ///
 /// When a request fails with 401, the client swaps the refresh token for a new
-/// token pair once and retries the request. If that is not possible, it clears
-/// the stored session and calls [onUnauthorized] so the app shows the login page.
+/// token pair once and retries the request. Only when the server *refuses* the
+/// refresh (401 / 403, or there is no refresh token) does it clear the stored
+/// session and call [onUnauthorized] so the app shows the login page. If the
+/// refresh cannot be done right now (no internet, server error, too many tries)
+/// the user stays logged in and sees that error instead.
 class DioClient {
   DioClient({required this._storage, this.onUnauthorized, Dio? dio}) {
     _dio =
@@ -119,7 +122,7 @@ class DioClient {
   late final Dio _refreshDio;
 
   /// Shared so several requests failing at once trigger only one refresh.
-  Future<bool>? _refreshing;
+  Future<_Refresh>? _refreshing;
 
   static const _retriedKey = 'hb_retried';
 
@@ -167,14 +170,21 @@ class DioClient {
       return handler.next(error);
     }
 
-    if (options.extra[_retriedKey] != true && await _refreshSession()) {
-      try {
-        options.extra[_retriedKey] = true;
-        options.headers['Authorization'] =
-            'Bearer ${await _storage.accessToken}';
-        return handler.resolve(await _dio.fetch<dynamic>(options));
-      } on DioException catch (retryError) {
-        return handler.next(retryError);
+    if (options.extra[_retriedKey] != true) {
+      final refresh = await _refreshSession();
+      if (refresh.error != null) {
+        // Could not refresh right now: keep the session, show this error.
+        return handler.next(refresh.error!);
+      }
+      if (refresh.ok) {
+        try {
+          options.extra[_retriedKey] = true;
+          options.headers['Authorization'] =
+              'Bearer ${await _storage.accessToken}';
+          return handler.resolve(await _dio.fetch<dynamic>(options));
+        } on DioException catch (retryError) {
+          return handler.next(retryError);
+        }
       }
     }
 
@@ -185,26 +195,43 @@ class DioClient {
     handler.next(error);
   }
 
-  Future<bool> _refreshSession() =>
+  Future<_Refresh> _refreshSession() =>
       _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
 
-  Future<bool> _doRefresh() async {
+  Future<_Refresh> _doRefresh() async {
     final refreshToken = await _storage.refreshToken;
-    if (refreshToken == null) return false;
+    if (refreshToken == null) return _Refresh.refused;
     try {
       final response = await _refreshDio.post<Map<String, dynamic>>(
         ApiEndPoint.refreshToken,
         data: {'refreshToken': refreshToken},
       );
       final data = response.data?['data'];
-      if (data is! Map || data['accessToken'] is! String) return false;
+      if (data is! Map || data['accessToken'] is! String) {
+        return _Refresh.refused;
+      }
       await _storage.saveTokens(
         accessToken: data['accessToken'] as String,
         refreshToken: data['refreshToken'] as String?,
       );
-      return true;
-    } on DioException {
-      return false;
+      return _Refresh.done;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      // The server said no: the session is really over.
+      if (status == 401 || status == 403) return _Refresh.refused;
+      // No internet, timeout, 5xx, 429 …: try again later, stay logged in.
+      return _Refresh(error: e);
     }
   }
+}
+
+/// Result of one refresh try: done, refused (log out), or failed for now ([error]).
+class _Refresh {
+  const _Refresh({this.ok = false, this.error});
+
+  static const done = _Refresh(ok: true);
+  static const refused = _Refresh();
+
+  final bool ok;
+  final DioException? error;
 }

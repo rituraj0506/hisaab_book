@@ -80,10 +80,19 @@ const borrowerRepository = {
     ).lean();
   },
 
+  /**
+   * A loan was just made for this borrower: stamp it. False when the borrower is no
+   * longer live (deleted at the same moment) — the caller then takes the loan back.
+   */
+  async stampLoan(ownerId, borrowerId) {
+    const res = await Borrower.updateOne({ _id: borrowerId, ownerId, ...LIVE }, { $inc: { loanSeq: 1 } });
+    return res.matchedCount === 1;
+  },
+
   /** Hide the borrower (has loan history). Only a live borrower can be archived. */
-  archive(ownerId, borrowerId) {
+  archive(ownerId, borrowerId, loanSeq) {
     return Borrower.findOneAndUpdate(
-      { _id: borrowerId, ownerId, ...LIVE },
+      { _id: borrowerId, ownerId, ...LIVE, ...sameLoanSeq(loanSeq) },
       {
         $set: { archivedAt: new Date() },
         $push: pushHistory({ action: 'deleted', at: new Date() }),
@@ -93,8 +102,8 @@ const borrowerRepository = {
   },
 
   /** Erase a borrower who never had a loan (added by mistake). */
-  async hardDelete(ownerId, borrowerId) {
-    const res = await Borrower.deleteOne({ _id: borrowerId, ownerId, ...LIVE });
+  async hardDelete(ownerId, borrowerId, loanSeq) {
+    const res = await Borrower.deleteOne({ _id: borrowerId, ownerId, ...LIVE, ...sameLoanSeq(loanSeq) });
     return res.deletedCount === 1;
   },
 
@@ -107,6 +116,11 @@ const borrowerRepository = {
     ).lean();
   },
 };
+
+/** Filter: no loan was made since loanSeq was read (undefined = never stamped). */
+function sameLoanSeq(loanSeq) {
+  return { loanSeq: loanSeq == null ? { $exists: false } : loanSeq };
+}
 
 function buildUpdate({ set, unset, history }) {
   const update = {};

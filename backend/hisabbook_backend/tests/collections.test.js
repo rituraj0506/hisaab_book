@@ -355,3 +355,84 @@ describe('GET /collections — paging', () => {
     expect((await collections(owner, '?limit=101')).status).toBe(400);
   });
 });
+
+// Module 10 (collections) — the numbers agree everywhere.
+describe('collections: numbers agree', () => {
+  const paise = (r) => Math.round(r * 100);
+  const walk = async (owner, view, extra = '') => {
+    const items = [];
+    let cursor = null;
+    do {
+      const res = await collections(owner, `?view=${view}&limit=2${extra}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+      expect(res.status).toBe(200);
+      items.push(...res.body.data.items);
+      cursor = res.body.data.nextCursor;
+    } while (cursor);
+    return items;
+  };
+
+  async function book() {
+    const { owner, sandeep, amit } = await setup();
+    const c = await createBorrower(owner, { name: 'Chetan' });
+    await create(owner, dailyLoan(sandeep.id, 3)); // 2 late, 1 today, 7 coming
+    await create(owner, dailyLoan(amit.id, 1)); // 1 today, 9 coming
+    await create(owner, dailyLoan(c.id, 6, { penalty: { amount: 50, graceDays: 0 }, charges: [{ name: 'File', amount: 100 }], chargesCollection: 'separate' }));
+    await create(owner, dailyLoan(c.id, 0)); // all coming
+    return { owner, sandeep, amit, c };
+  }
+
+  test('summary = the sum of every page, for each view', async () => {
+    const { owner } = await book();
+    const s = (await collections(owner)).body.data.summary;
+    const late = await walk(owner, 'overdue');
+    const today = await walk(owner, 'today');
+    const coming = await walk(owner, 'upcoming');
+    expect(late).toHaveLength(s.overdue.count);
+    expect(today).toHaveLength(s.today.count);
+    expect(coming).toHaveLength(s.upcoming.count);
+    expect(late.reduce((t, i) => t + paise(i.overdue.amount), 0)).toBe(paise(s.overdue.amount));
+    expect(today.reduce((t, i) => t + paise(i.dueToday.amount), 0)).toBe(paise(s.today.amount));
+    expect(coming.reduce((t, i) => t + paise(i.upcoming.amount), 0)).toBe(paise(s.upcoming.amount));
+  }, 180000);
+
+  test('collect now = late + due today + pending charges (never penalty or coming up)', async () => {
+    const { owner } = await book();
+    for (const view of ['overdue', 'today']) {
+      for (const i of await walk(owner, view)) {
+        expect(paise(i.collectNow)).toBe(paise(i.overdue.amount) + paise(i.dueToday.amount) + paise(i.charges));
+      }
+    }
+  }, 180000);
+
+  test('Home shows the same numbers as Collections', async () => {
+    const { owner } = await book();
+    const s = (await collections(owner)).body.data.summary;
+    const d = (await api().get('/api/v1/dashboard').set(auth(owner))).body.data.dashboard;
+    expect(d.overdue).toMatchObject({ amount: s.overdue.amount, count: s.overdue.count });
+    expect(d.dueToday).toMatchObject({ amount: s.today.amount, count: s.today.count });
+    expect(d.upcoming).toMatchObject({ amount: s.upcoming.amount, count: s.upcoming.count });
+    expect(d.collectedToday.amount).toBe(s.collectedToday.amount);
+  });
+
+  test('coming up in 3 days: a kisht on day 3 is in, day 4 is out; today is never "coming up"', async () => {
+    const { owner, sandeep } = await setup();
+    await create(owner, dailyLoan(sandeep.id, 0)); // kishte from tomorrow, one a day
+    const res = (await collections(owner, '?view=upcoming&days=3')).body.data;
+    expect(res.upcomingTill).toBe(addDays(TODAY, 3));
+    expect(res.items[0].upcoming).toMatchObject({ count: 3, amount: 3300, nextDueOn: addDays(TODAY, 1) });
+  });
+
+  test('collected today: kisht, penalty and settle payments dated today; not back-dated or undone ones', async () => {
+    const { owner, sandeep, amit } = await setup();
+    const a = await create(owner, dailyLoan(sandeep.id, 5, { penalty: { amount: 50, graceDays: 0 } }));
+    const b = await create(owner, dailyLoan(amit.id, 5));
+    await pay(owner, a.id, { amount: 1100, date: addDays(TODAY, -1) }); // yesterday's money
+    await pay(owner, a.id, { amount: 1100, date: TODAY });
+    await pay(owner, a.id, { amount: 50, date: TODAY, purpose: 'penalty' });
+    const undone = (await pay(owner, a.id, { amount: 10, date: TODAY })).body.data.payment;
+    await api().post(`/api/v1/loans/${a.id}/payments/${undone.id}/undo`).set(auth(owner)).send({ reason: 'Typed wrong' });
+    const settled = (await api().post(`/api/v1/loans/${b.id}/settle`).set(auth(owner)).send({ mode: 'cash', date: TODAY })).body.data.payment;
+    const s = (await collections(owner)).body.data.summary;
+    expect(s.collectedToday).toEqual({ amount: 1150 + settled.amount, count: 3 });
+  });
+});

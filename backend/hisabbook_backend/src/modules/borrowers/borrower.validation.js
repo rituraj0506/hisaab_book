@@ -28,6 +28,8 @@ const P = [
 const INV = [0, 4, 3, 2, 1, 5, 6, 7, 8, 9];
 
 function verhoeffValid(digits) {
+  // Digits only; anything else is simply invalid (never a crash).
+  if (typeof digits !== 'string' || !/^\d+$/.test(digits)) return false;
   let c = 0;
   const reversed = digits.split('').reverse();
   for (let i = 0; i < reversed.length; i += 1) {

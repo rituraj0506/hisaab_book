@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/network/dio_client.dart';
 import '../../data/models/borrower_model.dart';
 import '../../domain/borrowers_repository.dart';
 
@@ -20,7 +21,13 @@ class BorrowerProfileCubit extends Cubit<BorrowerProfileState> {
       final b = await _repository.getBorrower(state.borrower.id);
       emit(state.copyWith(borrower: b, loading: false, loaded: true));
     } catch (e) {
-      emit(state.copyWith(loading: false, errorMessage: e.toString()));
+      emit(
+        state.copyWith(
+          loading: false,
+          errorMessage: e.toString(),
+          gone: e is ApiException && e.statusCode == 404,
+        ),
+      );
     }
   }
 

@@ -209,6 +209,70 @@ void main() {
     });
   });
 
+  // Module 8 (receipt) — more checks.
+  group('amount in words: edge amounts', () {
+    test('paise, round numbers, lakh / crore borders, decimals from sums', () {
+      final cases = {
+        0.5: 'Fifty paise only',
+        0.99: 'Ninety-nine paise only',
+        10.1: 'Ten rupees and ten paise only',
+        100.05: 'One hundred rupees and five paise only',
+        999: 'Nine hundred ninety-nine rupees only',
+        1000: 'One thousand rupees only',
+        99999: 'Ninety-nine thousand nine hundred ninety-nine rupees only',
+        100000: 'One lakh rupees only',
+        1000000: 'Ten lakh rupees only',
+        9999999.99: 'Ninety-nine lakh ninety-nine thousand nine hundred ninety-nine rupees and ninety-nine paise only',
+        10000000: 'One crore rupees only',
+        10101101: 'One crore one lakh one thousand one hundred one rupees only',
+        300000000: 'Thirty crore rupees only',
+        1234.56: 'One thousand two hundred thirty-four rupees and fifty-six paise only',
+        0.1 + 0.2: 'Thirty paise only', // 0.30000000000000004 → 30 paise
+      };
+      cases.forEach((amount, words) => expect(rupeesInWords(amount), words, reason: '$amount'));
+    });
+
+    // BUG-16 (fixed): one paisa was written "One paise".
+    test('one paisa is "paisa" (BUG-16)', () {
+      expect(rupeesInWords(0.01), 'One paisa only');
+      expect(rupeesInWords(5.01), 'Five rupees and one paisa only');
+    });
+  });
+
+  group('receipt: long and big', () {
+    LedgerEntry manyKishte(int n) => payment(
+      amount: n * 100.0,
+      split: PaymentSplit(
+        interest: 0,
+        principal: n * 100.0,
+        kishte: [for (var i = 1; i <= n; i++) KishtSplit(no: i, interest: 0, principal: 100)],
+      ),
+    );
+
+    test('one payment over 60 kishte: still a PDF (no crash)', () async {
+      final bytes = await buildReceiptPdf(
+        receipt(manyKishte(60)),
+        regular: regular,
+        bold: bold,
+        compress: false,
+      );
+      expect(latin1.decode(bytes).startsWith('%PDF-'), isTrue);
+      expect(receipt(manyKishte(60)).toText(), contains('₹6,000'));
+    });
+
+    test('very long names and note: still one page', () async {
+      final json = savedJson();
+      (json['borrower'] as Map<String, dynamic>)['name'] = 'Shri ${'Ramchandra ' * 12}Yadav';
+      final data = ReceiptData(
+        lender: ReceiptLender(name: 'M/s ${'Very Long Traders ' * 8}', mobile: '9811111111'),
+        loan: saved(json),
+        payment: payment(),
+      );
+      final bytes = await buildReceiptPdf(data, regular: regular, bold: bold, compress: false);
+      expect(RegExp(r'/Type\s*/Page\b').allMatches(latin1.decode(bytes)).length, 1);
+    });
+  });
+
   group('sharing', () {
     late List<(Uint8List, String)> pdfs;
     late List<String> texts;

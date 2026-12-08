@@ -8,8 +8,15 @@ const {
 const borrowerRepository = require('../borrowers/borrower.repository');
 const loanRepository = require('./loan.repository');
 const Transaction = require('../transactions/transaction.model');
-const { effectiveKishte, kishtPenaltyLeftPaise, byajTerms, byajPenalty } = require('./loan.penalty');
-const { todayInIndia } = require('./loan.validation');
+const { sha256 } = require('../../utils/generate_id');
+const {
+  effectiveKishte,
+  kishtPenaltyLeftPaise,
+  kishtPenaltyWaivedPaise,
+  byajTerms,
+  byajPenalty,
+} = require('./loan.penalty');
+const { todayInIndia, indiaDate } = require('./loan.validation');
 const {
   LOAN_KIND,
   INTEREST_MODE,
@@ -97,7 +104,7 @@ function penaltyTotals(kishte) {
   for (const k of kishte) {
     t.totalPaise += k.penaltyPaise ?? 0;
     t.paidPaise += k.penaltyPaidPaise ?? 0;
-    t.waivedPaise += k.penaltyWaivedPaise ?? 0;
+    t.waivedPaise += kishtPenaltyWaivedPaise(k);
     t.leftPaise += kishtPenaltyLeftPaise(k);
   }
   return t;
@@ -357,7 +364,8 @@ function commonResponse(loan) {
     },
     closedAt: loan.closedAt ? formatDate(new Date(loan.closedAt)) : null,
     lastPaymentOn: loan.lastPaymentOn ? formatDate(new Date(loan.lastPaymentOn)) : null,
-    cancelledAt: loan.cancelledAt ? formatDate(new Date(loan.cancelledAt)) : null,
+    // A real moment (not a date): show the India day it happened on (BUG-10).
+    cancelledAt: loan.cancelledAt ? indiaDate(new Date(loan.cancelledAt)) : null,
     cancelReason: loan.cancelReason ?? null,
     createdAt: loan.createdAt ?? null,
   };
@@ -538,7 +546,7 @@ function scheduleResponse(saved, asOf, { withInstallments }) {
       penaltyAuto: paiseToRupees(k.penaltyAutoPaise ?? 0),
       penaltyAdded: paiseToRupees(k.penaltyExtraPaise ?? 0),
       penaltyPaid: paiseToRupees(k.penaltyPaidPaise ?? 0),
-      penaltyWaived: paiseToRupees(k.penaltyWaivedPaise ?? 0),
+      penaltyWaived: paiseToRupees(kishtPenaltyWaivedPaise(k)),
       paid: paiseToRupees(kishtPaidPaise(k)), // interest + principal
       due: paiseToRupees(kishtDuePaise(k)), // interest + principal left
       penaltyLeft: paiseToRupees(kishtPenaltyLeftPaise(k)),
@@ -615,11 +623,25 @@ const nextLoanNumber = (ownerId) => loanRepository.peekNextLoanNumber(ownerId);
 const isDuplicate = (err, field) =>
   err && err.code === 11000 && err.keyPattern && err.keyPattern[field];
 
+/** Same key + same details → the loan made the first time; same key + other details → 409. */
+function replay(existing, fingerprint) {
+  if (existing.idempotencyFingerprint && existing.idempotencyFingerprint !== fingerprint) {
+    const amount = `₹${(existing.principalPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    throw ApiError.conflict(
+      `${existing.loanNumber} for ${amount} was already saved a moment ago. Check Loans before adding again.`,
+      { code: 'LOAN_ALREADY_SAVED', data: { loanId: existing._id.toString(), loanNumber: existing.loanNumber } },
+    );
+  }
+  return { loan: toLoanResponse(existing, parseDate(todayInIndia())), replayed: true };
+}
+
 async function createLoan(ownerId, input, { idempotencyKey } = {}) {
+  // The checked body: same shape and key order every time, so equal details hash equal.
+  const fingerprint = idempotencyKey ? sha256(JSON.stringify(input)) : undefined;
   // Same request sent again (double tap, network retry): return the loan made the first time.
   if (idempotencyKey) {
     const existing = await loanRepository.findByIdempotencyKey(ownerId, idempotencyKey);
-    if (existing) return { loan: toLoanResponse(existing, parseDate(todayInIndia())), replayed: true };
+    if (existing) return replay(existing, fingerprint);
   }
 
   assertLoanTypeOffered(input);
@@ -629,7 +651,7 @@ async function createLoan(ownerId, input, { idempotencyKey } = {}) {
   if (!borrower) throw ApiError.notFound('Borrower not found');
 
   const fields = buildLoanFields(input);
-  const base = { ...fields, ownerId, borrowerId: borrower._id, idempotencyKey };
+  const base = { ...fields, ownerId, borrowerId: borrower._id, idempotencyKey, idempotencyFingerprint: fingerprint };
 
   const typed = input.loanNumber;
   if (typed && (await loanRepository.loanNumberTaken(ownerId, typed))) {
@@ -642,6 +664,11 @@ async function createLoan(ownerId, input, { idempotencyKey } = {}) {
     const loanNumber = typed || (await loanRepository.takeNextLoanNumber(ownerId));
     try {
       const created = await loanRepository.create({ ...base, loanNumber });
+      // Stamp the borrower; if they were deleted at this same moment, take the loan back (BUG-5).
+      if (!(await borrowerRepository.stampLoan(ownerId, borrower._id))) {
+        await loanRepository.removeJustCreated(ownerId, created._id);
+        throw ApiError.notFound('Borrower not found');
+      }
       // Ledger: the money given (payments and undos are added in payments module).
       await Transaction.create({
         ownerId,
@@ -656,7 +683,7 @@ async function createLoan(ownerId, input, { idempotencyKey } = {}) {
     } catch (err) {
       if (isDuplicate(err, 'idempotencyKey')) {
         const existing = await loanRepository.findByIdempotencyKey(ownerId, idempotencyKey);
-        return { loan: toLoanResponse(existing, parseDate(todayInIndia())), replayed: true };
+        return replay(existing, fingerprint);
       }
       if (!isDuplicate(err, 'loanNumber')) throw err;
       if (typed) {

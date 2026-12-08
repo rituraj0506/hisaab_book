@@ -115,6 +115,32 @@ class LoansListCubit extends Cubit<LoansListState> {
     }
   }
 
+  /// Fresh numbers when the Loans tab is opened again (BUG-11): the list stays on
+  /// screen while it loads, and a failure keeps it (pull down shows the error).
+  /// If the list never loaded, this is a normal [load].
+  Future<void> refresh() async {
+    if (state.status != LoansListStatus.success) return load();
+    final seq = ++_seq;
+    try {
+      final results = await Future.wait([
+        _repository.listLoans(status: state.tab, search: state.search),
+        _repository.loanCounts(),
+      ]);
+      if (isClosed || seq != _seq) return;
+      final page = results[0] as LoanPage;
+      emit(
+        state.copyWith(
+          items: page.items,
+          nextCursor: page.nextCursor,
+          clearCursor: page.nextCursor == null,
+          counts: results[1] as Map<LoanStatus, int>,
+        ),
+      );
+    } catch (_) {
+      // Keep what is on screen.
+    }
+  }
+
   Future<void> loadMore() async {
     final cursor = state.nextCursor;
     if (cursor == null ||

@@ -30,7 +30,8 @@ const isWhole = (v) => Number.isSafeInteger(v);
 
 /**
  * Due dates of every kisht.
- * - monthly: same day each month from the first due date (31st → last day of short months)
+ * - monthly: the loan date's day each month (or the day of a first due date chosen by hand);
+ *   31st → last day of short months, and back to the 31st after
  * - weekly: every 7 days
  * - daily: every chosen weekday (0 = Sunday … 6 = Saturday)
  * First due date defaults to one period after the loan date.
@@ -69,8 +70,14 @@ function dueDates({ frequency, count, givenOn, firstDueOn, weekdays }) {
 
   const dates = [first];
   if (frequency === FREQUENCY.MONTHLY) {
-    const anchor = dayOfMonth(first);
-    for (let k = 1; k < count; k += 1) dates.push(addMonths(first, k, anchor));
+    // Keep the day of the loan date (or of a first date chosen by hand) every month.
+    // Not the day of an automatic first date: given 31 Jan, that is 28 Feb, and every
+    // later kisht would then stay on the 28th (BUG-9).
+    const auto = firstDueOn === undefined;
+    const base = auto ? givenOn : first;
+    const anchor = dayOfMonth(base);
+    const offset = auto ? 1 : 0;
+    for (let k = 1; k < count; k += 1) dates.push(addMonths(base, k + offset, anchor));
   } else if (frequency === FREQUENCY.WEEKLY) {
     for (let k = 1; k < count; k += 1) dates.push(addDays(first, 7 * k));
   } else {
