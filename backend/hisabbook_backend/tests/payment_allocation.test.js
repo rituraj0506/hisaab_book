@@ -23,7 +23,7 @@ const loanA = () =>
   }).installments;
 
 describe('EMI payment split', () => {
-  test('PDF example, new rule (6 Dec): a kisht payment skips the ₹500 penalty; penalty is paid on its own', () => {
+  test('PDF example, new rule (6 Dec): an EMI payment skips the ₹500 penalty; penalty is paid on its own', () => {
     let kishte = loanA();
 
     const first = allocateSchedulePayment({ installments: kishte }, rs(5000));
@@ -48,7 +48,7 @@ describe('EMI payment split', () => {
     expect(penalty).toMatchObject({ chargesPaise: 0, penaltyPaise: rs(500), interestPaise: 0, principalPaise: 0 });
   });
 
-  test('penalty in parts: ₹500 of ₹2,000 (oldest kisht first) leaves ₹1,500', () => {
+  test('penalty in parts: ₹500 of ₹2,000 (oldest EMI first) leaves ₹1,500', () => {
     const kishte = loanA().map((k, i) => (i < 2 ? { ...k, penaltyPaise: rs(1000) } : k));
     const r = allocateSchedulePayment({ installments: kishte }, rs(500), 'penalty');
     expect(r.kishte).toEqual([{ no: 1, penaltyPaise: rs(500), interestPaise: 0, principalPaise: 0 }]);
@@ -65,7 +65,7 @@ describe('EMI payment split', () => {
       .toThrow('There is no penalty to pay on this loan.');
   });
 
-  test('a penalty payment never takes pending charges; a kisht payment never takes penalty', () => {
+  test('a penalty payment never takes pending charges; an EMI payment never takes penalty', () => {
     const kishte = loanA();
     kishte[0] = { ...kishte[0], penaltyPaise: rs(200) };
     const p = allocateSchedulePayment({ installments: kishte, pendingChargesPaise: rs(2500) }, rs(200), 'penalty');
@@ -74,7 +74,7 @@ describe('EMI payment split', () => {
     expect([k.chargesPaise, k.penaltyPaise, k.interestPaise]).toEqual([rs(2500), 0, rs(500)]);
   });
 
-  test('kishte all paid, penalty left: the loan does not close; the penalty payment closes it', () => {
+  test('EMIs all paid, penalty left: the loan does not close; the penalty payment closes it', () => {
     let kishte = loanA();
     kishte[0] = { ...kishte[0], penaltyPaise: rs(500) };
     const all = allocateSchedulePayment({ installments: kishte }, rs(118000));
@@ -97,7 +97,7 @@ describe('EMI payment split', () => {
     expect(r.kishte).toEqual([{ no: 1, penaltyPaise: 0, interestPaise: rs(500), principalPaise: 0 }]);
   });
 
-  test('advance: three kishte at once clears 1, 2 and 3', () => {
+  test('advance: three EMIs at once clears 1, 2 and 3', () => {
     const r = allocateSchedulePayment({ installments: loanA() }, rs(9833.33 * 3));
     expect(r.kishte.map((k) => k.no)).toEqual([1, 2, 3]);
     expect(r.interestPaise + r.principalPaise).toBe(rs(29499.99));
@@ -113,12 +113,12 @@ describe('EMI payment split', () => {
 
   test('more than is due is refused with the right amount', () => {
     expect(() => allocateSchedulePayment({ installments: loanA() }, rs(118000.01)))
-      .toThrow('more than the kishte still due (₹118000.00)');
+      .toThrow('more than the EMIs still due (₹118000.00)');
     expect(() => allocateSchedulePayment({ installments: loanA() }, rs(118000.01), 'all'))
       .toThrow('more than what is due (₹118000.00)');
   });
 
-  test('paid kishte are skipped', () => {
+  test('paid EMIs are skipped', () => {
     let kishte = loanA();
     kishte = applyToInstallments(kishte, allocateSchedulePayment({ installments: kishte }, rs(9833.33)).kishte);
     const r = allocateSchedulePayment({ installments: kishte }, rs(100));
@@ -142,7 +142,7 @@ describe('EMI payment split', () => {
     expect(undone.map(paid)).toEqual(before.map(() => [0, 0, 0]));
   });
 
-  test('input kishte are never changed', () => {
+  test('input EMIs are never changed', () => {
     const kishte = loanA();
     const copy = JSON.parse(JSON.stringify(kishte));
     applyToInstallments(kishte, allocateSchedulePayment({ installments: kishte }, rs(500)).kishte);
@@ -199,7 +199,7 @@ describe('byaj payment split', () => {
     expect(r).toMatchObject({ interestPaise: rs(600), principalPaise: 0 });
   });
 
-  test('kisht payment: charges, byaj, principal — penalty left apart, so it does not close', () => {
+  test('EMI payment: charges, byaj, principal — penalty left apart, so it does not close', () => {
     const loan = {
       principalOutstandingPaise: rs(50000), interestDuePaise: rs(1000), penaltyDuePaise: rs(100), pendingChargesPaise: rs(500),
     };
@@ -222,7 +222,7 @@ describe('byaj payment split', () => {
 
   test('more than is due is refused', () => {
     expect(() => allocateByajPayment({ principalOutstandingPaise: rs(100), interestDuePaise: 0 }, rs(101)))
-      .toThrow('more than the kishte still due');
+      .toThrow('more than the EMIs still due');
     expect(() => allocateByajPayment({ principalOutstandingPaise: rs(100), interestDuePaise: 0, penaltyDuePaise: rs(10) }, rs(11), 'penalty'))
       .toThrow('Penalty left is ₹10.00');
   });

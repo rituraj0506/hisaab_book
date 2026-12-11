@@ -86,7 +86,7 @@ describe('money and dates', () => {
     expect(addMonths('2026-12-03', 12)).toBe('2027-12-03');
   });
 
-  test('closes-in text: 12 monthly kishte is 12 months, not "10 months 29 days"', () => {
+  test('closes-in text: 12 monthly EMIs is 12 months, not "10 months 29 days"', () => {
     expect(monthsAndDays('2026-12-03', '2027-12-03')).toEqual({ months: 12, days: 0 });
     expect(monthsAndDays('2027-01-31', '2027-02-28')).toEqual({ months: 1, days: 0 });
     expect(monthsAndDays('2027-01-01', '2027-03-02')).toEqual({ months: 2, days: 1 });
@@ -95,8 +95,8 @@ describe('money and dates', () => {
 });
 
 // ---------------------------------------------------------------------------
-describe('kisht dates', () => {
-  test('monthly: first kisht one month after the loan date', () => {
+describe('EMI dates', () => {
+  test('monthly: first EMI one month after the loan date', () => {
     const d = dueDates({ frequency: 'monthly', count: 12, givenOn: '2026-12-03' });
     expect(d[0]).toBe('2027-01-03');
     expect(d[11]).toBe('2027-12-03');
@@ -133,7 +133,7 @@ describe('kisht dates', () => {
     expect(d).toEqual(['2026-12-07', '2026-12-14']);
   });
 
-  test('custom first kisht date is respected', () => {
+  test('custom first EMI date is respected', () => {
     const d = dueDates({
       frequency: 'monthly', count: 2, givenOn: '2026-12-03', firstDueOn: '2027-01-10',
     });
@@ -209,7 +209,7 @@ describe('EMI flat — examples from the client PDF', () => {
     expectExact(s);
   });
 
-  test('daily: ₹10,000, 3% per month, 60 kishte every day → ₹600, kisht 176.67, last 176.47', () => {
+  test('daily: ₹10,000, 3% per month, 60 EMIs every day → ₹600, EMI 176.67, last 176.47', () => {
     const s = buildSchedule({
       kind: 'emi',
       principalPaise: rs(10000),
@@ -224,7 +224,7 @@ describe('EMI flat — examples from the client PDF', () => {
     expectExact(s);
   });
 
-  test('daily skipping Sundays: interest on calendar days to the last kisht (P1)', () => {
+  test('daily skipping Sundays: interest on calendar days to the last EMI (P1)', () => {
     const s = buildSchedule({
       kind: 'emi',
       principalPaise: rs(10000),
@@ -253,7 +253,7 @@ describe('EMI flat — examples from the client PDF', () => {
     expectExact(s);
   });
 
-  test('interest switched off: kishte are principal only', () => {
+  test('interest switched off: EMIs are principal only', () => {
     const s = loanA({ interest: { mode: 'none' } });
     expect(s.interestPaise).toBe(0);
     expect(s.installmentsTotalPaise).toBe(rs(100000));
@@ -266,14 +266,14 @@ describe('EMI flat — examples from the client PDF', () => {
     expectExact(s);
   });
 
-  test('one kisht only', () => {
+  test('one EMI only', () => {
     const s = loanA({ emi: { count: 1, frequency: 'monthly' } });
     expect(s.installments).toEqual([
       { no: 1, dueOn: '2027-01-03', principalPaise: rs(100000), interestPaise: rs(18000), totalPaise: rs(118000) },
     ]);
   });
 
-  test('upfront interest: ₹18,000 taken at payout, kishte are principal only', () => {
+  test('upfront interest: ₹18,000 taken at payout, EMIs are principal only', () => {
     const s = loanA({ upfrontInterest: true });
     expect(s.upfrontInterestPaise).toBe(rs(18000));
     expect(s.installmentsTotalPaise).toBe(rs(100000));
@@ -298,7 +298,7 @@ describe('EMI reducing', () => {
     expectExact(s);
   });
 
-  test('interest part goes down every kisht', () => {
+  test('interest part goes down every EMI', () => {
     const s = loanA({ interest: reducing2pm });
     for (let k = 1; k < s.installments.length; k += 1) {
       expect(s.installments[k].interestPaise).toBeLessThan(s.installments[k - 1].interestPaise);
@@ -324,7 +324,7 @@ describe('EMI reducing', () => {
     expectExact(s);
   });
 
-  test('weekly reducing uses the monthly rate × 7/30 per kisht', () => {
+  test('weekly reducing uses the monthly rate × 7/30 per EMI', () => {
     const s = buildSchedule({
       kind: 'emi',
       principalPaise: rs(30000),
@@ -423,14 +423,14 @@ describe('exact totals for many loans (no paisa lost)', () => {
     for (const r of rows) expect(r.principalPaise).toBeGreaterThanOrEqual(0);
   });
 
-  test('every kisht is at least 1 paisa: ₹0.50 in 50 kishte works, in 51 is rejected', () => {
+  test('every EMI is at least 1 paisa: ₹0.50 in 50 EMIs works, in 51 is rejected', () => {
     const input = {
       kind: 'emi', principalPaise: 50, givenOn: '2026-12-03',
       interest: { mode: 'none' }, emi: { count: 50, frequency: 'daily' },
     };
     expectExact(buildSchedule(input));
     expect(() => buildSchedule({ ...input, emi: { count: 51, frequency: 'daily' } }))
-      .toThrow('too small for this many kishte');
+      .toThrow('too small for this many EMIs');
   });
 
   const amounts = [rs(1), rs(999.99), rs(12345.67), rs(100000), rs(7777777.77)];

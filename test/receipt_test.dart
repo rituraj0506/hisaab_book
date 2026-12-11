@@ -127,18 +127,18 @@ void main() {
       expect([old.receiptNo, old.balanceAfter], [null, null]);
     });
 
-    test('parts, kishte, balance lines and file name', () {
+    test('parts, EMIs, balance lines and file name', () {
       final r = receipt(payment());
-      expect(r.purposeLabel, 'Kisht / EMI');
+      expect(r.purposeLabel, 'EMI');
       expect(r.parts, [('Interest', 1500.0), ('Principal', 8333.33)]);
-      expect(r.kishteLine, 'Kisht 1: ₹9,833.33');
+      expect(r.kishteLine, 'EMI 1: ₹9,833.33');
       expect(r.balanceLines.map((l) => l.$1), [
-        'Kishte left',
+        'EMIs left',
         'Penalty left',
         'Total left',
         'Late',
       ]);
-      expect(r.balanceLines.last.$2, '₹9,833.33 (1 kisht)');
+      expect(r.balanceLines.last.$2, '₹9,833.33 (1 EMI)');
       expect(r.when, '5 Jan 2027, 5:42 PM');
       expect(r.fileName, 'hisabbook_receipt_R-0007.pdf');
     });
@@ -177,10 +177,10 @@ void main() {
         'Loan: Loan-1 · Monthly EMI',
         '*Amount: ₹9,833.33*',
         'Nine thousand eight hundred thirty-three rupees and thirty-three paise only',
-        'For: Kisht / EMI · UPI',
+        'For: EMI · UPI',
         '  Interest: ₹1,500',
         'Note: UPI ref 123',
-        '  Kishte left: ₹1,08,166.67',
+        '  EMIs left: ₹1,08,166.67',
         '  Penalty left: ₹1,000',
         'Contact: 9811111111',
       ]) {
@@ -249,7 +249,7 @@ void main() {
       ),
     );
 
-    test('one payment over 60 kishte: still a PDF (no crash)', () async {
+    test('one payment over 60 EMIs: still a PDF (no crash)', () async {
       final bytes = await buildReceiptPdf(
         receipt(manyKishte(60)),
         regular: regular,
@@ -359,7 +359,7 @@ void main() {
         await collect(tester, '5000', 'Collect ₹5,000');
         await tester.pump(const Duration(seconds: 9));
         await tester.pumpAndSettle();
-        await tester.drag(find.text('KISHTE (12)'), const Offset(0, -500));
+        await tester.drag(find.text('EMIs (12)'), const Offset(0, -500));
         await tester.pumpAndSettle();
         expect(find.widgetWithText(TextButton, 'Receipt'), findsOneWidget);
 

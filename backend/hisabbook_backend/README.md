@@ -46,7 +46,7 @@ Login and register are limited to 20 tries per 15 minutes per IP.
 | Method | Path | Body / query |
 |---|---|---|
 | POST | `/borrowers` | `name, mobile, aadhaar?, pan?, address?{line, landmark, city, district, state, pincode}, notes?, confirmNew?` — 409 `code: BORROWER_DELETED` if a deleted borrower has the same Aadhaar / PAN / mobile (`confirmNew: true` skips only the mobile match) |
-| GET | `/borrowers` | `search?` (name / mobile / city), `limit?`, `cursor?`, `status?` (`active` default, or `deleted`) |
+| GET | `/borrowers` | `search?` (name / mobile / city / a vehicle or chassis number on their loans), `limit?`, `cursor?`, `status?` (`active` default, or `deleted`); each live item has `vehicleNumbers[]` (numbers on their loans, for searching the list on the phone) |
 | GET | `/borrowers/:borrowerId` | includes `history` (edits, delete, restore; Aadhaar/PAN masked) |
 | PATCH | `/borrowers/:borrowerId` | any field; `null` removes an optional field; only real changes go to `history` |
 | DELETE | `/borrowers/:borrowerId` | 409 `BORROWER_HAS_ACTIVE_LOANS` if a loan is active; no loans ever → erased (`result: deleted`); only closed loans → hidden (`result: archived`); 409 `BORROWER_CHANGED` if a loan was made for them while deleting (try again) |
@@ -62,10 +62,11 @@ Login and register are limited to 20 tries per 15 minutes per IP.
 |---|---|---|
 | POST | `/loans/preview` | same body as create, `borrowerId` optional; nothing is saved |
 | GET | `/loans/next-number` | → `{ loanNumber: "Loan-13" }` for the form |
-| POST | `/loans` | see below; header `Idempotency-Key` (8–100 chars) recommended |
-| GET | `/loans` | `status?`, `borrowerId?`, `search?` (borrower name / mobile / loan number), `limit?`, `cursor?` (no schedule in the list) |
-| GET | `/loans/counts` | → `{ counts: { active, closed } }` |
+| POST | `/loans` | see below; header `Idempotency-Key` (8–100 chars) recommended. Optional `purpose` (`e_rickshaw` \| `battery` \| `two_wheeler` \| `self_finance` \| `business` \| `mobile` \| `other`), `purposeOther` (with `other`, ≤ 40), `asset: { vehicleNumber?, chassisNumber?, details? }` → `{ loan, warnings[] }` (warning `VEHICLE_NUMBER_IN_USE` / `CHASSIS_NUMBER_IN_USE` when another open loan has the number; the loan is still made) |
+| GET | `/loans` | `status?`, `borrowerId?`, `search?` (borrower name / mobile / loan number / vehicle or chassis number, any spacing or case), `numberPending=true?` (open E-rickshaw / Two-wheeler loans with no vehicle number yet), `limit?`, `cursor?` (no schedule in the list) |
+| GET | `/loans/counts` | → `{ counts: { active, closed, cancelled }, numberPending }` |
 | GET | `/loans/:loanId` | `asOf?` (YYYY-MM-DD, default today) |
+| PATCH | `/loans/:loanId/asset` | `purpose?`, `purposeOther?`, `vehicleNumber?`, `chassisNumber?`, `details?` (null clears). Only these — money never changes. Not for cancelled loans (409 `LOAN_CANCELLED`). Each change goes into `assetHistory` → `{ loan, warnings[] }` |
 
 There is **no edit or delete** for a loan (owner decision P8).
 
@@ -83,11 +84,12 @@ There is **no edit or delete** for a loan (owner decision P8).
 | GET | `/loans/:loanId/statement` | `{ asOf, loan (with kishte, interestSummary, principalPaid, kishteLeft, penaltyLeft), transactions (oldest first, undone payments marked), received { count, amount, interest, principal, penalty, charges, discount } }` |
 | GET | `/borrowers/:borrowerId/statement` | `scope=all|open` (default all) → `{ asOf, scope, borrower, loans: [same as above], totals }`; cancelled loans never; a deleted borrower too |
 | GET | `/collections` | `view=today\|overdue\|upcoming` (default today), `days` 1–31 (default 7, for upcoming), `search?`, `limit` (1–100, default 30), `cursor` (the `nextCursor` of the page before) → `{ asOf, summary: { today, overdue, upcoming, collectedToday }, total, items: [{ loan, overdue, dueToday, upcoming, charges, collectNow }], nextCursor }` (open loans only; summary and total are not narrowed by paging) |
-| GET | `/dashboard` | Home numbers → `{ asOf, loanBook: { total, principal, interest }, activeLoans, borrowers: { total, withOpenLoans }, dueToday, overdue, upcoming (+days), collectedToday, collectedThisMonth, givenThisMonth, recentLoans[5] }` (`/dashboard/summary` = same) |
+| GET | `/collections/dues` | By date (client req. #2): `mode=collect\|overdue` (default collect), `from?`, `to?` (YYYY-MM-DD, at most 1 year; collect default today; overdue default every late kisht, never past yesterday), `search?` (name / mobile / loan no. / vehicle or chassis no.), `limit?`, `cursor?` → `{ asOf, mode, from, to, total: { loans, kishte, amount }, items: [{ loan, kishte: [{ no, dueOn, left, late }], firstDueOn, lastDueOn, daysLate, amount }], nextCursor }` — kisht only (penalty apart); one item per open loan |
+| GET | `/dashboard` | Home numbers → `{ asOf, loanBook: { total, principal, interest }, activeLoans, borrowers: { total, withOpenLoans }, dueToday, overdue, upcoming (+days), collectedToday, collectedThisMonth, givenThisMonth, numberPending, recentLoans[5] }` (`/dashboard/summary` = same) |
 | GET | `/reports/kamai` | `period=month\|year` (default month), `year?` (month view) → `{ asOf, period, year, years: { first, last }, bars: [{ key, label, from, to, current, future, interest, charges, penalty, total, expected }], total }` — cash basis, principal never counted |
 | GET | `/reports/par` | `bucket?` (current, 1-30, 31-60, 61-90, 91-180, 180+), `search?` → `{ asOf, loanBook: { amount, count }, par: [{ days: 1\|30\|90, count, amount, percent }], buckets: [{ key, label, count, overdueAmount, balance, percent }], bucket, items: [{ loan, days, bucket, overdueAmount, balance }] }` — balance = all still owed (P11) |
 | GET | `/reports/monthly` | `month?` (YYYY-MM, default this month) → `{ asOf, month, label, from, to, current, future, firstMonth, lastMonth, collected: { principal, interest, penalty, charges, total }, profit, payments, loans }` — money received in that month (payment date, undone payments left out) for the Graphs pie; amounts cut at payout are not here (they are in `/reports/kamai`) |
-| GET | `/reports/statement` | `type=expected\|collection\|lent\|overdue\|interest\|penalty`, `from`, `to` (YYYY-MM-DD, at most 1 year; not used for overdue / interest / penalty), `scope=open\|all` (interest / penalty only, default open) → `{ type, asOf, from, to, rows, totals }` (+ `scope` and `customers[]` subtotals for interest / penalty) — rows for the report PDF and Excel files |
+| GET | `/reports/statement` | `type=expected\|collection\|lent\|overdue\|interest\|penalty`, `from`, `to` (YYYY-MM-DD, at most 1 year; not used for overdue / interest / penalty), `scope=open\|all` (interest / penalty only, default open) → `{ type, asOf, from, to, rows, totals }` (+ `scope` and `customers[]` subtotals for interest / penalty) — rows for the report PDF and Excel files | Every loan row also has `purpose`, `purposeOther`, `vehicleNumber` (null on older loans).
 | POST | `/loans/:loanId/penalties` | `action (add\|waive), amount, kishtNo (EMI / one-time), reason`; optional header `Idempotency-Key` (same key + same change → no second change, 200 "Already saved"; other change → 409 `PENALTY_ALREADY_SAVED`) → `{ loan }` |
 | GET | `/loans/:loanId/transactions` | the ledger, newest first: disbursal, payments, undos, penalty added / waived (`canUndo` on the payment that can be undone) |
 

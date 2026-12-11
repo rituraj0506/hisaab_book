@@ -60,7 +60,7 @@ Map<String, dynamic> withPenaltyJson({
 void main() {
   group('models', () {
     test(
-      'kishte and penalty apart; old answers without kishteLeft still work',
+      'EMIs and penalty apart; old answers without kishteLeft still work',
       () {
         final l = saved(withPenaltyJson());
         expect(
@@ -253,7 +253,7 @@ void main() {
       return payments;
     }
 
-    testWidgets('loan page: kishte and penalty on their own lines', (
+    testWidgets('loan page: EMIs and penalty on their own lines', (
       tester,
     ) async {
       await openLoan(tester, withPenaltyJson());
@@ -261,12 +261,12 @@ void main() {
         find.text('₹1,20,000'),
         findsOneWidget,
       ); // still to collect, all of it
-      expect(find.text('Kishte ₹1,18,000'), findsOneWidget);
+      expect(find.text('EMIs ₹1,18,000'), findsOneWidget);
       expect(find.text('Penalty ₹2,000'), findsOneWidget);
     });
 
     testWidgets(
-      'Collect: penalty not inside any kisht chip; "Collect penalty" pays ₹500 of ₹2,000',
+      'Collect: penalty not inside any EMI chip; "Collect penalty" pays ₹500 of ₹2,000',
       (tester) async {
         final payments = await openLoan(tester, withPenaltyJson());
         await tester.tap(find.widgetWithText(FilledButton, 'Collect payment'));
@@ -275,11 +275,11 @@ void main() {
         expect(find.text('Paying for'), findsOneWidget);
         expect(find.text('Penalty due ₹2,000'), findsOneWidget);
         expect(
-          find.text('Not part of the kisht. Collected separately.'),
+          find.text('Not part of the EMI. Collected separately.'),
           findsOneWidget,
         );
         expect(find.text('Late ₹9,833.33'), findsOneWidget); // kisht only
-        expect(find.text('All kishte ₹1,18,000'), findsOneWidget);
+        expect(find.text('All EMIs ₹1,18,000'), findsOneWidget);
         expect(
           find.textContaining('₹11,833.33'),
           findsNothing,
@@ -341,13 +341,13 @@ void main() {
     );
 
     testWidgets(
-      'only penalty left: the sheet opens on Penalty; Kisht cannot be chosen',
+      'only penalty left: the sheet opens on Penalty; EMI cannot be chosen',
       (tester) async {
         await openLoan(
           tester,
           withPenaltyJson(penaltyLeft: 1500, kishteLeft: 0),
         );
-        expect(find.text('Kishte all paid'), findsOneWidget);
+        expect(find.text('EMIs all paid'), findsOneWidget);
         await tester.tap(find.widgetWithText(FilledButton, 'Collect payment'));
         await tester.pumpAndSettle();
         expect(
@@ -355,7 +355,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text('All kishte are paid; only penalty is left.'),
+          find.text('All EMIs are paid; only penalty is left.'),
           findsNothing,
         ); // penalty mode text instead
         final seg = tester.widget<SegmentedButton<PaymentPurpose>>(
@@ -372,12 +372,12 @@ void main() {
     );
 
     testWidgets(
-      'kisht sheet: the amount is the kisht only; penalty in its own box',
+      'EMI sheet: the amount is the EMI only; penalty in its own box',
       (tester) async {
         await openLoan(tester, withPenaltyJson());
-        await tester.drag(find.text('KISHTE (12)'), const Offset(0, -400));
+        await tester.drag(find.text('EMIs (12)'), const Offset(0, -400));
         await tester.pumpAndSettle();
-        await tester.tap(find.bySemanticsLabel(RegExp(r'^Kisht 1,')));
+        await tester.tap(find.bySemanticsLabel(RegExp(r'^EMI 1,')));
         await tester.pumpAndSettle();
         expect(find.text('₹9,833.33'), findsWidgets); // to collect: kisht only
         expect(find.text('PENALTY · COLLECTED SEPARATELY'), findsOneWidget);
@@ -410,9 +410,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.widgetWithText(FilledButton, 'Collect ₹3,300'),
+        find.widgetWithText(FilledButton, 'Collect ₹1,100'),
         findsOneWidget,
-      ); // without penalty
+      ); // the kisht due today, without penalty
     });
   });
 }

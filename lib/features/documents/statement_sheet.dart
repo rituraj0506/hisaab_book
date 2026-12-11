@@ -213,7 +213,7 @@ class _StatementSheetState extends State<StatementSheet> {
                       value: inr(s.received),
                       valueColor: AppColors.success,
                     ),
-                    AmountLine(label: 'Kishte left', value: inr(s.kishteLeft)),
+                    AmountLine(label: 'EMIs left', value: inr(s.kishteLeft)),
                     if (s.penaltyLeft > 0)
                       AmountLine(
                         label: 'Penalty left',
@@ -247,7 +247,7 @@ class _StatementSheetState extends State<StatementSheet> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'The PDF has every kisht and every payment, with interest and penalty on their own lines.',
+              'The PDF has every EMI and every payment, with interest and penalty on their own lines.',
               style: TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
           ],

@@ -133,7 +133,7 @@ void main() {
     await pumpApp(tester, loggedIn: true);
     await tester.tap(find.text('Collect Payment'));
     await tester.pumpAndSettle();
-    expect(find.text('Collections'), findsWidgets);
+    expect(find.text('Collect payment'), findsWidgets);
     await back(tester);
     expect(find.text('Loan book · still to collect'), findsOneWidget);
     expect(notFound, findsNothing);

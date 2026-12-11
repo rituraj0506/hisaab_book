@@ -7,6 +7,7 @@ import '../../../borrowers/presentation/widgets/borrower_form_section.dart';
 import '../../data/models/loan_draft.dart';
 import '../cubits/create_loan_cubit.dart';
 import 'loan_form_widgets.dart';
+import 'loan_purpose_fields.dart';
 
 /// Text controllers of the form, kept by the page so typing never jumps the
 /// cursor when the state rebuilds.
@@ -20,6 +21,11 @@ class LoanFormControllers {
   final penalty = TextEditingController();
   final penaltyPercent = TextEditingController();
   final grace = TextEditingController();
+  // What the loan is for (owner, 11 Dec 2026).
+  final purposeOther = TextEditingController();
+  final vehicleNumber = TextEditingController();
+  final chassisNumber = TextEditingController();
+  final assetDetails = TextEditingController();
   final chargeNames = <TextEditingController>[];
   final chargeValues = <TextEditingController>[];
 
@@ -44,6 +50,10 @@ class LoanFormControllers {
       penalty,
       penaltyPercent,
       grace,
+      purposeOther,
+      vehicleNumber,
+      chassisNumber,
+      assetDetails,
       ...chargeNames,
       ...chargeValues,
     ]) {
@@ -83,7 +93,7 @@ class LoanBasicsStep extends StatelessWidget {
   final VoidCallback onPickBorrower;
 
   static const _kindHelp = {
-    LoanKind.emi: 'Paid back in kishte: daily, weekly or monthly.',
+    LoanKind.emi: 'Paid back in EMIs: daily, weekly or monthly.',
     LoanKind.oneTime: 'Paid back all at once on one date.',
   };
 
@@ -110,7 +120,7 @@ class LoanBasicsStep extends StatelessWidget {
             // people). Old byaj loans still open and work as before.
             ChoiceRow<LoanKind>(
               options: const {
-                LoanKind.emi: 'EMI (kishte)',
+                LoanKind.emi: 'EMI',
                 LoanKind.oneTime: 'One-time',
               },
               selected: d.kind,
@@ -157,9 +167,27 @@ class LoanBasicsStep extends StatelessWidget {
             BorrowerField(
               controller: controllers.note,
               label: 'Note',
-              hint: 'Purpose of the loan (optional)',
+              hint: 'Anything to remember (optional)',
               icon: Icons.notes_rounded,
               maxLines: 3,
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        BorrowerFormSection(
+          icon: Icons.electric_rickshaw_rounded,
+          color: AppColors.byaj,
+          title: 'What is the loan for?',
+          subtitle: 'Shown on receipts and statements; search by vehicle number',
+          children: [
+            LoanPurposeFields(
+              purpose: d.purpose,
+              onPurpose: (p) => cubit.update((x) => x.copyWith(purpose: p)),
+              purposeOther: controllers.purposeOther,
+              vehicleNumber: controllers.vehicleNumber,
+              chassisNumber: controllers.chassisNumber,
+              details: controllers.assetDetails,
+              problem: d.assetProblem,
             ),
           ],
         ),
@@ -369,14 +397,14 @@ class LoanInterestStep extends StatelessWidget {
           // Owner, 5 Dec 2026: interest is always Flat for new loans
           // (Reducing / bank style confused people), so no choice is shown.
           const Text(
-            'Flat interest: on the full loan amount, same in every kisht.',
+            'Flat interest: on the full loan amount, same in every EMI.',
             style: TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
           const SizedBox(height: 12),
           if (d.upfrontAllowed)
             SwitchRow(
               title: 'Take full interest at payout',
-              subtitle: 'Cut from the money given; kishte are principal only',
+              subtitle: 'Cut from the money given; EMIs are principal only',
               value: d.upfrontInterest,
               onChanged: (v) =>
                   cubit.update((x) => x.copyWith(upfrontInterest: v)),
@@ -514,7 +542,7 @@ class LoanChargesStep extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Kishte are always made on the full loan amount. Charges carry no '
+          'EMIs are always made on the full loan amount. Charges carry no '
           'interest or penalty.',
           style: TextStyle(fontSize: 12, color: AppColors.textMuted),
         ),
@@ -709,7 +737,7 @@ class LoanRepaymentStep extends StatelessWidget {
       LoanKind.emi => BorrowerFormSection(
         icon: Icons.event_repeat_rounded,
         color: AppColors.primary,
-        title: 'Kishte',
+        title: 'EMIs',
         subtitle: 'How often and how many',
         children: [
           const FieldLabel('Collect'),
@@ -750,7 +778,7 @@ class LoanRepaymentStep extends StatelessWidget {
           ],
           BorrowerField(
             controller: controllers.count,
-            label: 'Number of kishte',
+            label: 'Number of EMIs',
             required: true,
             icon: Icons.format_list_numbered_rounded,
             keyboardType: TextInputType.number,
@@ -758,7 +786,7 @@ class LoanRepaymentStep extends StatelessWidget {
             valid: (d.count ?? 0) > 0,
           ),
           DateTile(
-            label: 'First kisht on',
+            label: 'First EMI on',
             value: d.firstDueOn ?? p?.firstDueOn,
             placeholder: 'Automatic',
             trailing: d.firstDueOn == null
@@ -837,7 +865,7 @@ class LoanRepaymentStep extends StatelessWidget {
           title: 'Penalty for late payment',
           subtitle: d.kind == LoanKind.byaj
               ? 'Added once to each month\'s byaj not paid on time'
-              : 'Added once to each kisht not paid on time',
+              : 'Added once to each EMI not paid on time',
           badge: 'Optional',
           children: [
             Row(
@@ -886,7 +914,7 @@ class LoanRepaymentStep extends StatelessWidget {
               InfoNote(
                 text: d.kind == LoanKind.byaj
                     ? 'A month\'s byaj not paid on time gets ${inr(d.penaltyAmount)} added, once.'
-                    : 'Example: a kisht not paid on time gets ${inr(d.penaltyAmount)} added, once. '
+                    : 'Example: an EMI not paid on time gets ${inr(d.penaltyAmount)} added, once. '
                           'You can change or waive it when collecting.',
               ),
           ],

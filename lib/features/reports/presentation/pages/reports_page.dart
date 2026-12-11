@@ -361,7 +361,7 @@ class _TotalCard extends StatelessWidget {
             Text(
               current.expected != null && current.expected! > current.total
                   ? '${report.period == KamaiPeriod.month ? 'This month' : 'This year'} so far ${inr(current.total)} · '
-                        '~${inr(current.expected!)} if every kisht due this month is paid'
+                        '~${inr(current.expected!)} if every EMI due this month is paid'
                   : '${report.period == KamaiPeriod.month ? 'This month' : 'This year'} so far ${inr(current.total)}',
               style: const TextStyle(
                 fontSize: 12.5,
@@ -721,7 +721,7 @@ class KamaiBreakupSheet extends StatelessWidget {
                 ),
                 if (expected != null)
                   AmountLine(
-                    label: 'Expected if all due kishte are paid',
+                    label: 'Expected if all due EMIs are paid',
                     value: '~${inr(expected)}',
                   ),
               ],

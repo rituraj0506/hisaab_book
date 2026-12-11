@@ -114,7 +114,7 @@ class _LoansPageState extends State<LoansPage> {
                       onChanged: cubit.search,
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
-                        hintText: 'Name, mobile or loan no.',
+                        hintText: 'Name, mobile, loan or vehicle no.',
                         prefixIcon: const Icon(Icons.search_rounded),
                         isDense: true,
                         suffixIcon: ValueListenableBuilder<TextEditingValue>(
@@ -141,7 +141,7 @@ class _LoansPageState extends State<LoansPage> {
                           _Tab(
                             label: 'Active',
                             count: active,
-                            selected: state.tab == LoanStatus.active,
+                            selected: state.tab == LoanStatus.active && !state.numberPending,
                             onTap: () => cubit.selectTab(LoanStatus.active),
                           ),
                           _Tab(
@@ -150,6 +150,14 @@ class _LoansPageState extends State<LoansPage> {
                             selected: state.tab == LoanStatus.closed,
                             onTap: () => cubit.selectTab(LoanStatus.closed),
                           ),
+                          // Vehicle loans whose number has not come yet (owner, 11 Dec 2026).
+                          if (state.pendingCount > 0 || state.numberPending)
+                            _Tab(
+                              label: 'Number pending',
+                              count: state.pendingCount,
+                              selected: state.numberPending,
+                              onTap: cubit.selectNumberPending,
+                            ),
                           if (cancelled > 0 ||
                               state.tab == LoanStatus.cancelled)
                             _Tab(

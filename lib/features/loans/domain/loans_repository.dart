@@ -10,14 +10,24 @@ class LoanPage {
 }
 
 abstract class LoansRepository {
-  /// Newest first. [search]: borrower name, mobile or loan number.
+  /// Newest first. [search]: borrower name, mobile, loan number, or vehicle /
+  /// chassis number. [numberPending]: only open vehicle loans with no number yet.
   Future<LoanPage> listLoans({
     LoanStatus? status,
     String? borrowerId,
     String? search,
     String? cursor,
     int limit = 20,
+    bool numberPending = false,
   });
+
+  /// How many open vehicle loans still wait for their vehicle number.
+  Future<int> numberPendingCount();
+
+  /// Changes only what the loan is for and its vehicle / chassis number /
+  /// details (never money). Keys: purpose, purposeOther, vehicleNumber,
+  /// chassisNumber, details; null clears. Returns the loan (with any warnings).
+  Future<LoanPreview> updateAsset(String id, Map<String, dynamic> changes);
 
   /// How many loans are active / closed (for the list tabs).
   Future<Map<LoanStatus, int>> loanCounts();

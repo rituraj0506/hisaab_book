@@ -126,7 +126,7 @@ class _PenaltyDialogState extends State<PenaltyDialog> {
     final title = _waive ? 'Waive penalty' : 'Add penalty';
     return AlertDialog(
       title: Text(
-        widget.kishtNo == null ? title : '$title · kisht ${widget.kishtNo}',
+        widget.kishtNo == null ? title : '$title · EMI ${widget.kishtNo}',
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,

@@ -76,7 +76,7 @@ describe('EMI loan payments', () => {
     expect((await getLoan(owner, loan.id)).totalOutstanding).toBe(118000);
   });
 
-  test('₹5,000 cash: kisht 1 part paid (still late), loan and ledger updated', async () => {
+  test('₹5,000 cash: EMI 1 part paid (still late), loan and ledger updated', async () => {
     const { owner, borrower } = await setup();
     const loan = await createLoan(owner, loanA(borrower.id));
     const res = await pay(owner, loan.id, { amount: 5000, note: 'Shop visit' });
@@ -98,7 +98,7 @@ describe('EMI loan payments', () => {
     expect(l.installments[0]).toMatchObject({ paid: 5000, due: 4833.33, status: 'overdue' });
   });
 
-  test('paying both late kishte clears the late banner', async () => {
+  test('paying both late EMIs clears the late banner', async () => {
     const { owner, borrower } = await setup();
     const loan = await createLoan(owner, loanA(borrower.id));
     const l = (await pay(owner, loan.id, { amount: 19666.66 })).body.data.loan;
@@ -106,7 +106,7 @@ describe('EMI loan payments', () => {
     expect(l.nextDue.no).toBe(3);
   });
 
-  test('advance goes to the next kishte', async () => {
+  test('advance goes to the next EMIs', async () => {
     const { owner, borrower } = await setup();
     const loan = await createLoan(owner, loanA(borrower.id));
     const l = (await pay(owner, loan.id, { amount: 25000 })).body.data.loan;
@@ -137,7 +137,7 @@ describe('EMI loan payments', () => {
     const loan = await createLoan(owner, loanA(borrower.id));
     const res = await pay(owner, loan.id, { amount: 118000.01 });
     expect(res.status).toBe(400);
-    expect(res.body.message).toContain('more than the kishte still due (₹118000.00)');
+    expect(res.body.message).toContain('more than the EMIs still due (₹118000.00)');
     expect((await getLoan(owner, loan.id)).totalOutstanding).toBe(118000);
   });
 

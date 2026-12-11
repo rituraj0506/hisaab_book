@@ -530,7 +530,7 @@ void main() {
       expect(find.text('₹7,500'), findsOneWidget);
       expect(find.textContaining('This month so far ₹2,000'), findsOneWidget);
       expect(
-        find.textContaining('~₹4,100 if every kisht due this month is paid'),
+        find.textContaining('~₹4,100 if every EMI due this month is paid'),
         findsOneWidget,
       );
       expect(find.text('Profit by month'), findsOneWidget);

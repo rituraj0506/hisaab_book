@@ -8,6 +8,7 @@ import '../../../payments/presentation/widgets/penalty_dialog.dart';
 import '../../data/models/loan_preview.dart';
 import '../pages/loan_details_page.dart' show kishtColors;
 import 'loan_form_widgets.dart';
+import 'loan_card.dart' show emiWord;
 
 /// One kisht: when it was due, what it is made of, what is still left.
 class KishtSheet extends StatelessWidget {
@@ -86,7 +87,7 @@ class KishtSheet extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Kisht ${k.no} of ${loan.installmentCount}',
+                    '${emiWord(loan)} ${k.no} of ${loan.installmentCount}',
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,

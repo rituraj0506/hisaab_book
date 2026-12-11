@@ -207,7 +207,7 @@ class _EntryRow extends StatelessWidget {
     final details = <String>[
       AppTheme.date(e.date),
       if (e.mode != null) e.mode!.label,
-      if (e.kishtNo != null) 'Kisht ${e.kishtNo}',
+      if (e.kishtNo != null) 'EMI ${e.kishtNo}',
       if (e.type == LedgerType.payment && split != null) ...[
         if (split.discount > 0) 'Discount ${inr(split.discount)}',
         if (split.charges > 0) 'Charges ${inr(split.charges)}',

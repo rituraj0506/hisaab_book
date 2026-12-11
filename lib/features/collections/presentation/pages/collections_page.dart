@@ -3,28 +3,28 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_theme.dart';
 import '../../../borrowers/presentation/widgets/borrowers_empty_state.dart';
+import '../../../documents/receipt_sheet.dart';
 import '../../../loans/data/models/loan_draft.dart';
 import '../../../loans/presentation/pages/loan_details_page.dart';
 import '../../../loans/presentation/widgets/loan_card.dart';
 import '../../../loans/presentation/widgets/loan_form_widgets.dart';
-import '../../../documents/receipt_sheet.dart';
 import '../../../payments/presentation/widgets/collect_payment_sheet.dart';
 import '../../data/models/collection_models.dart';
-import '../cubits/collections_cubit.dart';
+import '../../data/models/dues_models.dart';
+import '../cubits/dues_cubit.dart';
 
-/// Who to collect from: due today, late, coming up. Collect straight from the list.
+/// Collections by date (client requirement #2, 11 Dec 2026): what is still to
+/// collect — or still late — on a date, a month or a range. Collect from the card.
 class CollectionsPage extends StatefulWidget {
   const CollectionsPage({super.key});
 
-  /// Opens the screen on [view].
+  /// From Home: Collect Payment → today; Overdue → every late kisht;
+  /// Due This Week → the next 7 days.
   static Future<void> open(
     BuildContext context, [
     CollectionView view = CollectionView.today,
   ]) => Navigator.of(context).pushNamed(AppRoutes.collections, arguments: view);
-
-  static const dayChoices = [3, 7, 15, 30];
 
   @override
   State<CollectionsPage> createState() => _CollectionsPageState();
@@ -39,17 +39,13 @@ class _CollectionsPageState extends State<CollectionsPage> {
     super.dispose();
   }
 
-  Future<void> _collect(CollectionItem item) async {
-    final cubit = context.read<CollectionsCubit>();
+  Future<void> _collect(DueItem item) async {
+    final cubit = context.read<DuesCubit>();
     final messenger = ScaffoldMessenger.of(context);
-    // Late + due today (+ charges); with nothing pending, the next kisht / byaj.
-    final suggested = item.collectNow > 0
-        ? item.collectNow
-        : item.loan.nextDue?.amount;
     final result = await CollectPaymentSheet.show(
       context,
       item.loan,
-      initialAmount: suggested,
+      initialAmount: item.amount,
     );
     if (result == null) return;
     cubit.load();
@@ -65,7 +61,7 @@ class _CollectionsPageState extends State<CollectionsPage> {
             ),
           ),
           duration: const Duration(seconds: 8),
-          persist: false, // goes away by itself even with the Receipt button
+          persist: false,
           action: SnackBarAction(
             label: 'Receipt',
             textColor: Colors.white,
@@ -79,101 +75,162 @@ class _CollectionsPageState extends State<CollectionsPage> {
       );
   }
 
-  Future<void> _open(CollectionItem item) async {
-    final cubit = context.read<CollectionsCubit>();
+  Future<void> _open(DueItem item) async {
+    final cubit = context.read<DuesCubit>();
     await LoanDetailsPage.open(context, item.loan);
     cubit.load(); // a payment, penalty or settle may have happened there
   }
 
+  Future<void> _pickDate(DuesCubit cubit, DuesState state) async {
+    final t = cubit.today;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: state.dates.from ?? t,
+      firstDate: DateTime(2000),
+      lastDate: state.mode == DuesMode.overdue ? t : DateTime(t.year + 5),
+    );
+    if (picked != null) cubit.selectDate(picked);
+  }
+
+  Future<void> _pickRange(DuesCubit cubit, DuesState state) async {
+    final t = cubit.today;
+    final last = state.mode == DuesMode.overdue ? t : DateTime(t.year + 5);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: last,
+      initialDateRange: state.dates.from == null
+          ? null
+          : DateTimeRange(
+              start: state.dates.from!,
+              end: state.dates.to ?? state.dates.from!,
+            ),
+    );
+    if (picked != null) cubit.selectRange(picked.start, picked.end);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<CollectionsCubit, CollectionsState>(
+    return BlocBuilder<DuesCubit, DuesState>(
       builder: (context, state) {
-        final cubit = context.read<CollectionsCubit>();
-        final summary = state.data?.summary;
+        final cubit = context.read<DuesCubit>();
+        final overdue = state.mode == DuesMode.overdue;
+        final presets = <(DuesPreset, String)>[
+          if (overdue)
+            (DuesPreset.allLate, 'All late')
+          else
+            (DuesPreset.today, 'Today'),
+          if (!overdue) (DuesPreset.nextWeek, 'Next 7 days'),
+          (DuesPreset.thisMonth, 'This month'),
+        ];
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
-            title: const Text(
-              'Collections',
-              style: TextStyle(fontWeight: FontWeight.w800),
+            title: Text(
+              overdue ? 'Overdue' : 'Collect payment',
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
             backgroundColor: AppColors.surface,
             surfaceTintColor: Colors.transparent,
-            bottom: summary == null
-                ? null
-                : PreferredSize(
-                    preferredSize: const Size.fromHeight(34),
-                    child: _CollectedToday(total: summary.collectedToday),
-                  ),
           ),
-          body: Column(
-            children: [
-              Container(
-                color: AppColors.surface,
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        for (final (i, v) in CollectionView.values.indexed) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          Expanded(
-                            child: _ViewTile(
-                              view: v,
-                              total: summary?.of(v),
-                              days: state.days,
-                              selected: state.view == v,
-                              onTap: () => cubit.selectView(v),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (state.view == CollectionView.upcoming) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final d in CollectionsPage.dayChoices)
-                            ChoiceChip(
-                              label: Text('$d days'),
-                              selected: state.days == d,
-                              onSelected: (_) => cubit.setDays(d),
-                            ),
-                        ],
+          // The controls scroll away with the list, so the cards get the whole screen.
+          body: _body(
+            context,
+            state,
+            cubit,
+            header: Container(
+              color: AppColors.surface,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SegmentedButton<DuesMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: DuesMode.collect,
+                        label: Text('To collect'),
+                      ),
+                      ButtonSegment(
+                        value: DuesMode.overdue,
+                        label: Text('Overdue'),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _search,
-                      onChanged: cubit.search,
-                      textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                        hintText: 'Name, mobile or loan no.',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        isDense: true,
-                        suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _search,
-                          builder: (_, v, _) => v.text.isEmpty
-                              ? const SizedBox.shrink()
-                              : IconButton(
-                                  tooltip: 'Clear search',
-                                  icon: const Icon(Icons.close_rounded),
-                                  onPressed: () {
-                                    _search.clear();
-                                    cubit.search('');
-                                  },
-                                ),
+                    selected: {state.mode},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (s) => cubit.selectMode(s.first),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final (p, label) in presets)
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: state.dates.preset == p,
+                          onSelected: (_) => cubit.selectPreset(p),
                         ),
+                      ChoiceChip(
+                        label: const Text('Pick date'),
+                        selected: state.dates.preset == DuesPreset.date,
+                        onSelected: (_) => _pickDate(cubit, state),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Pick range'),
+                        selected: state.dates.preset == DuesPreset.range,
+                        onSelected: (_) => _pickRange(cubit, state),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  // Like the client's screen: the chosen dates in a box, tap to change.
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => state.dates.preset == DuesPreset.range
+                        ? _pickRange(cubit, state)
+                        : _pickDate(cubit, state),
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Search by Date',
+                        prefixIcon: Icon(Icons.calendar_month_rounded),
+                        isDense: true,
+                      ),
+                      child: Text(
+                        state.dates.text,
+                        key: const Key('dues-dates'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 10),
+                  _TotalCard(state: state),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _search,
+                    onChanged: cubit.search,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: 'Name, mobile, loan or vehicle no.',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      isDense: true,
+                      suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _search,
+                        builder: (_, v, _) => v.text.isEmpty
+                            ? const SizedBox.shrink()
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () {
+                                  _search.clear();
+                                  cubit.search('');
+                                },
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              Expanded(child: _body(context, state, cubit)),
-            ],
+            ),
           ),
         );
       },
@@ -182,47 +239,14 @@ class _CollectionsPageState extends State<CollectionsPage> {
 
   Widget _body(
     BuildContext context,
-    CollectionsState state,
-    CollectionsCubit cubit,
-  ) {
+    DuesState state,
+    DuesCubit cubit, {
+    required Widget header,
+  }) {
     final items = state.items;
-    if (state.status == CollectionsStatus.failure) {
-      return BorrowersErrorState(
-        message: state.errorMessage,
-        onRetry: cubit.load,
-      );
-    }
-    if (state.status == CollectionsStatus.loading && items.isEmpty) {
-      return const BorrowersSkeleton();
-    }
-    if (items.isEmpty) {
-      final searching = state.search.isNotEmpty;
-      return BorrowerStateView(
-        icon: searching ? Icons.search_off_rounded : Icons.task_alt_rounded,
-        tint: searching ? AppColors.textSecondary : AppColors.success,
-        title: searching
-            ? 'No one matches "${state.search}"'
-            : switch (state.view) {
-                CollectionView.today => 'Nothing due today',
-                CollectionView.overdue => 'No one is late',
-                CollectionView.upcoming =>
-                  'Nothing due in the next ${state.days} days',
-              },
-        message: searching
-            ? 'Try a part of the name, the mobile number or the loan number.'
-            : switch (state.view) {
-                CollectionView.today =>
-                  'Kishte and byaj due today will show here.',
-                CollectionView.overdue => 'Every open loan is paid up to date.',
-                CollectionView.upcoming => 'Try a longer time.',
-              },
-        onRefresh: cubit.load,
-      );
-    }
-    final total = state.data?.total ?? items.length;
-    return RefreshIndicator(
+    // The header on top, then [rest] filling the space left (states) or the cards.
+    Widget page(List<Widget> rest) => RefreshIndicator(
       onRefresh: cubit.load,
-      // Next page when the list is scrolled near its end.
       child: NotificationListener<ScrollNotification>(
         onNotification: (n) {
           if (n.metrics.pixels > n.metrics.maxScrollExtent - 300) {
@@ -230,10 +254,49 @@ class _CollectionsPageState extends State<CollectionsPage> {
           }
           return false;
         },
-        child: ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: header),
+            ...rest,
+          ],
+        ),
+      ),
+    );
+    Widget fill(Widget child) => page([SliverFillRemaining(child: child)]);
+    if (state.status == DuesStatus.failure) {
+      return fill(
+        BorrowersErrorState(message: state.errorMessage, onRetry: cubit.load),
+      );
+    }
+    if (state.status == DuesStatus.loading && items.isEmpty) {
+      return fill(const BorrowersSkeleton());
+    }
+    if (items.isEmpty) {
+      final searching = state.search.isNotEmpty;
+      final overdue = state.mode == DuesMode.overdue;
+      return fill(
+        BorrowerStateView(
+          icon: searching ? Icons.search_off_rounded : Icons.task_alt_rounded,
+          tint: searching ? AppColors.textSecondary : AppColors.success,
+          title: searching
+              ? 'No one matches "${state.search}"'
+              : overdue
+              ? 'Nothing late on ${state.dates.text}'
+              : 'Nothing to collect on ${state.dates.text}',
+          message: searching
+              ? 'Try a part of the name, the mobile, the loan or the vehicle number.'
+              : 'Choose another date, month or range.',
+          onRefresh: cubit.load,
+        ),
+      );
+    }
+    final loans = state.data?.loans ?? items.length;
+    return page([
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        sliver: SliverList.separated(
           itemCount: items.length + 1,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (context, i) {
             if (i == items.length) {
               if (state.hasMore && state.moreFailed) {
@@ -245,7 +308,6 @@ class _CollectionsPageState extends State<CollectionsPage> {
                   ),
                 );
               }
-              // The end of the list is on screen: fetch the next page even without a scroll.
               if (state.hasMore) {
                 WidgetsBinding.instance.addPostFrameCallback(
                   (_) => cubit.loadMore(),
@@ -259,7 +321,7 @@ class _CollectionsPageState extends State<CollectionsPage> {
                   : Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
-                        total == 1 ? '1 loan' : 'All $total loans shown',
+                        loans == 1 ? '1 loan' : 'All $loans loans shown',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 12.5,
@@ -268,326 +330,237 @@ class _CollectionsPageState extends State<CollectionsPage> {
                       ),
                     );
             }
-            return CollectionCard(
+            return DueCard(
               item: items[i],
-              view: state.view,
+              mode: state.mode,
               onTap: () => _open(items[i]),
               onCollect: () => _collect(items[i]),
             );
           },
         ),
       ),
-    );
+    ]);
   }
 }
 
-class _CollectedToday extends StatelessWidget {
-  const _CollectedToday({required this.total});
+/// "Total to collect ₹62,782 · 12 loans" (Overdue: "Total late …").
+class _TotalCard extends StatelessWidget {
+  const _TotalCard({required this.state});
 
-  final CollectionTotal total;
+  final DuesState state;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: Row(
+    final d = state.data;
+    final overdue = state.mode == DuesMode.overdue;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      decoration: BoxDecoration(
+        color: AppColors.navy,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
         children: [
-          const Icon(Icons.savings_rounded, size: 18, color: AppColors.success),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              total.count == 0
-                  ? 'Nothing collected yet today'
-                  : 'Collected today ${inr(total.amount)} · ${total.count} '
-                        '${total.count == 1 ? 'payment' : 'payments'}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                color: AppColors.success,
-              ),
+          Text(
+            overdue ? 'Total late' : 'Total to collect',
+            style: const TextStyle(color: AppColors.onNavyMuted, fontSize: 13),
+          ),
+          Text(
+            d == null ? '…' : inr(d.total),
+            key: const Key('dues-total'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
             ),
           ),
+          if (d != null)
+            Text(
+              '${d.loans} ${d.loans == 1 ? 'loan' : 'loans'} · ${d.kishteCount} ${d.kishteCount == 1 ? 'EMI' : 'EMIs'}',
+              style: const TextStyle(
+                color: AppColors.onNavyMuted,
+                fontSize: 12.5,
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-class _ViewTile extends StatelessWidget {
-  const _ViewTile({
-    required this.view,
-    required this.total,
-    required this.days,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final CollectionView view;
-  final CollectionTotal? total;
-  final int days;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final (label, color, soft) = switch (view) {
-      CollectionView.today => ('Today', AppColors.byaj, AppColors.byajSoft),
-      CollectionView.overdue => (
-        'Late',
-        AppColors.danger,
-        AppColors.dangerSoft,
-      ),
-      CollectionView.upcoming => (
-        'Next $days days',
-        AppColors.primary,
-        AppColors.primarySoft,
-      ),
-    };
-    final radius = BorderRadius.circular(14);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? soft : AppColors.background,
-        borderRadius: radius,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              border: Border.all(
-                color: selected ? color : Colors.transparent,
-                width: 1.5,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    total == null ? '—' : AppTheme.rupees(total!.amount),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                Text(
-                  total == null
-                      ? ' '
-                      : '${total!.count} ${total!.count == 1 ? 'loan' : 'loans'}',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One loan to collect from.
-class CollectionCard extends StatelessWidget {
-  const CollectionCard({
+/// One loan, laid out like the client's screen: the vehicle number on top (only
+/// when the loan has one), customer, type, agreement (loan) number, amount;
+/// the kisht dates; Collect.
+class DueCard extends StatelessWidget {
+  const DueCard({
     super.key,
     required this.item,
-    required this.view,
+    required this.mode,
     required this.onTap,
     required this.onCollect,
   });
 
-  final CollectionItem item;
-  final CollectionView view;
+  final DueItem item;
+  final DuesMode mode;
   final VoidCallback onTap;
   final VoidCallback onCollect;
 
-  String _plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+  static String _d(DateTime x) =>
+      '${x.day.toString().padLeft(2, '0')}/${x.month.toString().padLeft(2, '0')}';
 
-  /// Main amount and the line under it, for the list on screen.
-  (double, String, Color) _headline() {
-    final byaj = item.loan.kind == LoanKind.byaj;
-    switch (view) {
-      case CollectionView.overdue:
-        final what = byaj
-            ? '${_plural(item.overdueCount, 'month', 'months')} byaj'
-            : _plural(item.overdueCount, 'kisht', 'kishte');
-        return (
-          item.overdueAmount,
-          '$what · ${_plural(item.overdueDays, 'day', 'days')} late',
-          AppColors.danger,
-        );
-      case CollectionView.today:
-        return (
-          item.dueTodayAmount,
-          byaj ? 'Byaj due today' : 'Kisht due today',
-          AppColors.byaj,
-        );
-      case CollectionView.upcoming:
-        final from = item.upcomingFrom == null
-            ? ''
-            : ' · from ${shortDate(item.upcomingFrom!)}';
-        final what = byaj
-            ? _plural(item.upcomingCount, 'month byaj', 'months byaj')
-            : _plural(item.upcomingCount, 'kisht', 'kishte');
-        return (item.upcomingAmount, '$what$from', AppColors.primary);
-    }
+  /// "Kisht 3 · due 11/12" / "3 kishte · 08/12 – 10/12" / "… · 5 days late".
+  String get _whenLine {
+    final k = item.kishte;
+    final what = k.length == 1
+        ? (k.first.no == null ? 'Byaj' : '${emiWord(item.loan)} ${k.first.no}')
+        : '${k.length} ${item.loan.kind == LoanKind.byaj ? 'months byaj' : emiWord(item.loan, plural: true)}';
+    final dates = k.isEmpty
+        ? ''
+        : k.length == 1
+        ? 'due ${_d(k.first.dueOn)}'
+        : '${_d(k.first.dueOn)} – ${_d(k.last.dueOn)}';
+    final late = item.daysLate > 0
+        ? ' · ${item.daysLate} ${item.daysLate == 1 ? 'day' : 'days'} late'
+        : '';
+    return '$what · $dates$late';
   }
 
   @override
   Widget build(BuildContext context) {
     final l = item.loan;
-    final name = l.borrowerName ?? 'Borrower';
-    final (amount, line, color) = _headline();
-    final extras = [
-      (line, color),
-      if (view != CollectionView.overdue && item.overdueAmount > 0)
-        (
-          '${inr(item.overdueAmount)} late (${_plural(item.overdueDays, 'day', 'days')})',
-          AppColors.danger,
+    final vehicle = l.asset?.vehicleNumber;
+    final late = item.daysLate > 0;
+    final accent = late ? AppColors.danger : AppColors.primary;
+    Widget field(
+      String label,
+      String value, {
+      bool strong = false,
+      Color? color,
+    }) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
         ),
-      if (view == CollectionView.overdue && item.dueTodayAmount > 0)
-        ('${inr(item.dueTodayAmount)} also due today', AppColors.byaj),
-      if (item.charges > 0)
-        ('${inr(item.charges)} charges pending', AppColors.textSecondary),
-      if (item.penalty > 0)
-        (
-          'Penalty ${inr(item.penalty)} pending (paid separately)',
-          AppColors.danger,
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: strong ? FontWeight.w800 : FontWeight.w700,
+            color: color,
+          ),
         ),
-    ];
-    final collectLabel = item.collectNow > 0
-        ? 'Collect ${inr(item.collectNow)}'
-        : 'Collect';
+      ],
+    );
 
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFEDEFF5)),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFEDEFF5)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Vehicle number on top only when the loan has one (owner: no "Reg. No." field).
+            if ((vehicle ?? '').isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                color: accent.withValues(alpha: 0.10),
+                child: Text(
+                  'Vehicle no. : $vehicle',
+                  style: TextStyle(fontWeight: FontWeight.w800, color: accent),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: color.withValues(alpha: 0.12),
-                    child: Text(
-                      AppTheme.initials(name),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: color,
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: field('Customer name', l.borrowerName ?? '-'),
+                      ),
+                      Expanded(flex: 2, child: field('Type', loanKindLabel(l))),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: field('Agreement no.', l.loanNumber ?? '-'),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: field(
+                          mode == DuesMode.overdue ? 'Late amount' : 'Amount',
+                          inr(item.amount),
+                          strong: true,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _whenLine,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: late ? AppColors.danger : AppColors.textSecondary,
+                    ),
+                  ),
+                  if ((l.borrowerMobile ?? '').isNotEmpty)
+                    Text(
+                      l.borrowerMobile!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textMuted,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          [?l.loanNumber, loanKindLabel(l)].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
+                  if (l.penaltyLeft > 0)
+                    Text(
+                      'Penalty ${inr(l.penaltyLeft)} pending (paid separately)',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.danger,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    inr(amount),
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w800,
-                      color: color,
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.icon(
+                      onPressed: onCollect,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.success,
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.payments_rounded, size: 18),
+                      label: Text(
+                        'Collect ${inr(item.amount)}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              for (final (text, c) in extras)
-                Padding(
-                  padding: const EdgeInsets.only(left: 52, top: 2),
-                  child: Text(
-                    text,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: c,
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.only(left: 52, top: 2),
-                child: Text(
-                  '${inr(l.totalOutstanding)} left on loan',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: onCollect,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.success,
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const Icon(Icons.payments_rounded, size: 18),
-                  label: Text(
-                    collectLabel,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

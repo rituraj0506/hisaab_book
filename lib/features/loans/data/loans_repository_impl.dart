@@ -18,6 +18,7 @@ class LoansRepositoryImpl implements LoansRepository {
     String? search,
     String? cursor,
     int limit = 20,
+    bool numberPending = false,
   }) async {
     final query = search?.trim();
     final body = await _client.get<Map<String, dynamic>>(
@@ -28,6 +29,7 @@ class LoansRepositoryImpl implements LoansRepository {
         'borrowerId': ?borrowerId,
         if (query != null && query.isNotEmpty) 'search': query,
         'cursor': ?cursor,
+        if (numberPending) 'numberPending': 'true',
       },
     );
     final data = body['data'] as Map<String, dynamic>;
@@ -50,6 +52,22 @@ class LoansRepositoryImpl implements LoansRepository {
         s: (counts[s.name] as num?)?.toInt() ?? 0,
     };
   }
+
+  @override
+  Future<int> numberPendingCount() async {
+    final body = await _client.get<Map<String, dynamic>>(
+      ApiEndPoint.loanCounts,
+    );
+    return ((body['data'] as Map<String, dynamic>)['numberPending'] as num?)
+            ?.toInt() ??
+        0;
+  }
+
+  @override
+  Future<LoanPreview> updateAsset(
+    String id,
+    Map<String, dynamic> changes,
+  ) async => _loanFrom(await _client.patch(ApiEndPoint.loanAsset(id), data: changes));
 
   @override
   Future<LoanPreview> getLoanDetails(String id) async =>
@@ -80,8 +98,13 @@ class LoansRepositoryImpl implements LoansRepository {
     return (body['data'] as Map<String, dynamic>)['loanNumber'] as String;
   }
 
+  /// The loan in an answer, with the answer's warnings (e.g. the same vehicle
+  /// number on another open loan) attached.
   LoanPreview _loanFrom(dynamic body) {
     final data = (body as Map<String, dynamic>)['data'] as Map<String, dynamic>;
-    return LoanPreview.fromJson(data['loan'] as Map<String, dynamic>);
+    return LoanPreview.fromJson({
+      ...data['loan'] as Map<String, dynamic>,
+      'warnings': ?data['warnings'],
+    });
   }
 }

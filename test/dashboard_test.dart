@@ -246,7 +246,7 @@ void main() {
       expect(find.text('₹19,500'), findsOneWidget); // given this month
       expect(find.text('1 with loans'), findsOneWidget);
       expect(find.text('Sandeep'), findsOneWidget);
-      expect(find.text('2 kishte late · ₹2,200 · 2 days'), findsOneWidget);
+      expect(find.text('2 EMIs late · ₹2,200 · 2 days'), findsOneWidget);
     });
 
     testWidgets('no Byaj Calculator tile and no Notifications icon; PDF / Excel opens', (tester) async {
@@ -301,8 +301,9 @@ void main() {
         );
         await tester.tap(find.text('Late'));
         await tester.pumpAndSettle();
-        expect(find.text('Collections'), findsWidgets);
-        expect(adapter.requests.last.queryParameters['view'], 'overdue');
+        expect(find.text('Overdue'), findsWidgets); // by-date screen (client req. #2)
+        final asked = adapter.requests.lastWhere((r) => r.path == '/collections/dues');
+        expect(asked.queryParameters['mode'], 'overdue');
         await tester.pageBack();
         await tester.pumpAndSettle();
         expect(dashboardCalls(adapter), 2);

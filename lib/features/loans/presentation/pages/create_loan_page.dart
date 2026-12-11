@@ -74,6 +74,18 @@ class _CreateLoanPageState extends State<CreateLoanPage> {
     _c.note.addListener(
       () => _cubit.update((x) => x.copyWith(note: _c.note.text)),
     );
+    _c.purposeOther.addListener(
+      () => _cubit.update((x) => x.copyWith(purposeOther: _c.purposeOther.text)),
+    );
+    _c.vehicleNumber.addListener(
+      () => _cubit.update((x) => x.copyWith(vehicleNumber: _c.vehicleNumber.text)),
+    );
+    _c.chassisNumber.addListener(
+      () => _cubit.update((x) => x.copyWith(chassisNumber: _c.chassisNumber.text)),
+    );
+    _c.assetDetails.addListener(
+      () => _cubit.update((x) => x.copyWith(assetDetails: _c.assetDetails.text)),
+    );
     _c.rate.addListener(
       () => _cubit.update(
         (x) => x.copyWith(ratePercent: parseAmount(_c.rate.text)),
@@ -599,7 +611,7 @@ class _LiveSummary extends StatelessWidget {
     } else {
       final main = switch (p.kind) {
         LoanKind.emi =>
-          'Kisht ${inr(p.installmentAmount)} × ${p.installmentCount}',
+          'EMI ${inr(p.installmentAmount)} × ${p.installmentCount}',
         LoanKind.oneTime =>
           '${inr(p.installmentAmount)} on ${AppTheme.date(p.lastDueOn!)}',
         LoanKind.byaj => 'Byaj ${inr(p.monthlyInterest)} a month',

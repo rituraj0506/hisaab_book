@@ -145,6 +145,39 @@ const loanSchema = new mongoose.Schema(
     lastPaymentOn: { type: Date, default: null },
 
     note: { type: String, trim: true, maxlength: 500 },
+    // What the loan is for, and the vehicle / asset it paid for (loan.asset.js). All optional;
+    // the vehicle number may come months later. Changing these never touches money.
+    purpose: { type: String, default: undefined },
+    purposeOther: { type: String, trim: true, maxlength: 40 },
+    asset: {
+      type: new mongoose.Schema(
+        {
+          vehicleNumber: { type: String, trim: true }, // as shown, e.g. "UP 32 AB 1234"
+          vehicleKey: { type: String }, // cleaned for search, e.g. "UP32AB1234"
+          chassisNumber: { type: String, trim: true },
+          chassisKey: { type: String },
+          details: { type: String, trim: true, maxlength: 200 },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
+    // Changes to purpose / asset after the loan was saved (who changed what, when). Newest last.
+    assetHistory: {
+      type: [
+        new mongoose.Schema(
+          {
+            at: { type: Date, required: true },
+            changes: {
+              type: [new mongoose.Schema({ field: String, from: String, to: String }, { _id: false })],
+              default: [],
+            },
+          },
+          { _id: false },
+        ),
+      ],
+      default: undefined,
+    },
     closedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
     cancelReason: { type: String, trim: true, maxlength: 200 },
@@ -160,6 +193,9 @@ loanSchema.index({ ownerId: 1, _id: -1 });
 loanSchema.index({ ownerId: 1, status: 1, _id: -1 });
 loanSchema.index({ ownerId: 1, borrowerId: 1, status: 1 });
 loanSchema.index({ ownerId: 1, loanNumber: 1 }, { unique: true });
+// Search and "same number" warnings by vehicle / chassis number.
+loanSchema.index({ ownerId: 1, 'asset.vehicleKey': 1 }, { partialFilterExpression: { 'asset.vehicleKey': { $type: 'string' } } });
+loanSchema.index({ ownerId: 1, 'asset.chassisKey': 1 }, { partialFilterExpression: { 'asset.chassisKey': { $type: 'string' } } });
 loanSchema.index(
   { ownerId: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },

@@ -38,9 +38,9 @@ const isWhole = (v) => Number.isSafeInteger(v);
  */
 function dueDates({ frequency, count, givenOn, firstDueOn, weekdays }) {
   if (!Object.values(FREQUENCY).includes(frequency)) throw bad('Choose daily, weekly or monthly');
-  if (!isWhole(count) || count < 1) throw bad('Number of kishte must be at least 1');
+  if (!isWhole(count) || count < 1) throw bad('Number of EMIs must be at least 1');
   if (count > MAX_COUNT[frequency]) {
-    throw bad(`At most ${MAX_COUNT[frequency]} ${frequency} kishte`);
+    throw bad(`At most ${MAX_COUNT[frequency]} ${frequency} EMIs`);
   }
 
   let days = ALL_WEEKDAYS;
@@ -61,11 +61,11 @@ function dueDates({ frequency, count, givenOn, firstDueOn, weekdays }) {
       while (!allowed(first)) first = addDays(first, 1);
     }
   } else if (!isValidDate(first)) {
-    throw bad('First kisht date is not a valid date');
+    throw bad('First EMI date is not a valid date');
   }
-  if (first <= givenOn) throw bad('First kisht must be after the loan date');
+  if (first <= givenOn) throw bad('First EMI must be after the loan date');
   if (frequency === FREQUENCY.DAILY && !allowed(first)) {
-    throw bad('First kisht date is not one of the chosen collection days');
+    throw bad('First EMI date is not one of the chosen collection days');
   }
 
   const dates = [first];
@@ -218,7 +218,7 @@ function splitReducing(principalPaise, { rateBps, ratePer }, frequency, n) {
     const i = Number(divRoundHalfUp(BigInt(balance) * rNum, rDen));
     const p = k === n ? balance : Math.min(emi - i, balance);
     balance -= p;
-    if (p + i <= 0) throw bad('Loan amount is too small for this many kishte'); // paise ran out
+    if (p + i <= 0) throw bad('Loan amount is too small for this many EMIs'); // paise ran out
     rows.push({ principalPaise: p, interestPaise: i, totalPaise: p + i });
   }
   return rows;
@@ -275,7 +275,7 @@ function buildSchedule(input) {
   }
 
   const n = dates.length;
-  if (principalPaise < n) throw bad('Loan amount is too small for this many kishte');
+  if (principalPaise < n) throw bad('Loan amount is too small for this many EMIs');
   const lastDueOn = dates[n - 1];
   const days = interestDays({ frequency, givenOn, lastDueOn });
 

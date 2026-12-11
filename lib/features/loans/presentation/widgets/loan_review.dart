@@ -69,6 +69,42 @@ class _LoanReviewState extends State<LoanReview> {
           borrower: state.borrower?.name ?? '',
           loanNumber: d.loanNumber,
         ),
+        // Same vehicle / chassis number on another open loan: tell, do not stop.
+        for (final w in p.warnings) ...[
+          const SizedBox(height: 12),
+          InfoNote.warning(text: w.message),
+        ],
+        if (d.purpose != null ||
+            d.vehicleNumber.trim().isNotEmpty ||
+            d.chassisNumber.trim().isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _Card(
+            title: 'What for',
+            onEdit: () => cubit.goTo(CreateLoanStep.loan),
+            children: [
+              if (p.purposeLabel != null)
+                AmountLine(label: 'Purpose', value: p.purposeLabel!),
+              if ((p.asset?.vehicleNumber ?? '').isNotEmpty)
+                AmountLine(label: 'Vehicle number', value: p.asset!.vehicleNumber!)
+              else if (d.purpose?.vehicle ?? false)
+                const AmountLine(
+                  label: 'Vehicle number',
+                  value: 'Add later',
+                  valueColor: AppColors.byaj,
+                ),
+              if ((p.asset?.chassisNumber ?? '').isNotEmpty)
+                AmountLine(label: 'Chassis number', value: p.asset!.chassisNumber!),
+              if ((p.asset?.details ?? '').isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    p.asset!.details!,
+                    style: const TextStyle(color: AppColors.textSecondary),
+                  ),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 14),
         _Card(
           title: 'Repayment',
@@ -129,7 +165,7 @@ class _LoanReviewState extends State<LoanReview> {
         if (kishte.length > 1) ...[
           const SizedBox(height: 12),
           _Card(
-            title: 'All kishte (${kishte.length})',
+            title: 'All EMIs (${kishte.length})',
             children: [
               const _KishtHeader(),
               for (final k in visible) _KishtRow(k: k),
@@ -139,7 +175,7 @@ class _LoanReviewState extends State<LoanReview> {
                   child: Text(
                     _allKishte
                         ? 'Show less'
-                        : 'Show all ${kishte.length} kishte',
+                        : 'Show all ${kishte.length} EMIs',
                   ),
                 ),
             ],
@@ -148,8 +184,9 @@ class _LoanReviewState extends State<LoanReview> {
         const SizedBox(height: 12),
         const InfoNote.warning(
           text:
-              'Check carefully: a saved loan cannot be edited or deleted. '
-              'A wrong entry can only be cancelled before its first payment.',
+              'Check carefully: a saved loan\'s amounts cannot be edited or deleted. '
+              'A wrong entry can only be cancelled before its first payment. '
+              'Purpose and vehicle numbers can be added or changed later.',
         ),
       ],
     );
@@ -183,17 +220,17 @@ class _LoanReviewState extends State<LoanReview> {
         };
         return [
           AmountLine(
-            label: '${p.installmentCount} $freq kishte of',
+            label: '${p.installmentCount} $freq EMIs of',
             value: inr(p.installmentAmount),
             strong: true,
           ),
           if (p.lastInstallmentAmount != p.installmentAmount)
             AmountLine(
-              label: 'Last kisht (leftover paise)',
+              label: 'Last EMI (leftover paise)',
               value: inr(p.lastInstallmentAmount),
             ),
-          AmountLine(label: 'First kisht', value: AppTheme.date(p.firstDueOn!)),
-          AmountLine(label: 'Last kisht', value: AppTheme.date(p.lastDueOn!)),
+          AmountLine(label: 'First EMI', value: AppTheme.date(p.firstDueOn!)),
+          AmountLine(label: 'Last EMI', value: AppTheme.date(p.lastDueOn!)),
           AmountLine(label: 'Closes in', value: p.closesInText),
         ];
     }
@@ -326,7 +363,7 @@ class _KishtHeader extends StatelessWidget {
           ),
           Expanded(
             flex: 3,
-            child: Text('KISHT', style: s, textAlign: TextAlign.right),
+            child: Text('EMI', style: s, textAlign: TextAlign.right),
           ),
         ],
       ),

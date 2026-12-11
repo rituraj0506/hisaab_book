@@ -9,6 +9,7 @@ import '../../../loans/presentation/widgets/loan_form_widgets.dart';
 import '../../data/models/payment_models.dart';
 import '../../domain/payments_repository.dart';
 import '../cubits/collect_payment_cubit.dart';
+import '../../../loans/presentation/widgets/loan_card.dart' show emiWord;
 
 /// Bottom sheet to take money for a loan. Returns the saved payment and the
 /// loan after it, or null if closed without saving.
@@ -122,10 +123,10 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                   (
                     loan.kind == LoanKind.byaj
                         ? 'Byaj ${inr(loan.nextDue!.amount)}'
-                        : 'Next kisht ${inr(loan.nextDue!.amount)}',
+                        : 'Next ${emiWord(loan)} ${inr(loan.nextDue!.amount)}',
                     loan.nextDue!.amount,
                   ),
-                if (kishteAll > 0) ('All kishte ${inr(kishteAll)}', kishteAll),
+                if (kishteAll > 0) ('All ${emiWord(loan, plural: true)} ${inr(kishteAll)}', kishteAll),
               ];
         return Padding(
           padding: EdgeInsets.only(
@@ -177,7 +178,7 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                               label: Text(
                                 loan.kind == LoanKind.byaj
                                     ? 'Byaj / loan'
-                                    : 'Kisht / EMI',
+                                    : emiWord(loan),
                               ),
                             ),
                             ButtonSegment(
@@ -377,7 +378,7 @@ class _SplitCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 s.kishte
-                    .map((k) => 'Kisht ${k.no}: ${inr(k.total)}')
+                    .map((k) => '${emiWord(loan)} ${k.no}: ${inr(k.total)}')
                     .join('  ·  '),
                 style: const TextStyle(
                   fontSize: 12.5,
@@ -432,7 +433,7 @@ class _SplitCard extends StatelessWidget {
         .clamp(0, double.infinity)
         .toDouble();
     return [
-      AmountLine(label: 'Kishte left after this', value: inr(kishteAfter)),
+      AmountLine(label: '${emiWord(loan, plural: true)} left after this', value: inr(kishteAfter)),
       if (penaltyAfter > 0 || s.penalty > 0)
         AmountLine(
           label: state.purpose == PaymentPurpose.penalty
@@ -513,8 +514,8 @@ class _PenaltyBox extends StatelessWidget {
                             ? 'Of ${inr(loan.penaltyTotal)}; ${inr(paidOrWaived)} paid or waived. Any part can be paid.'
                             : 'Any part can be paid; the rest stays due.')
                       : loan.onlyPenaltyLeft
-                      ? 'All kishte are paid; only penalty is left.'
-                      : 'Not part of the kisht. Collected separately.',
+                      ? 'All ${emiWord(loan, plural: true)} are paid; only penalty is left.'
+                      : 'Not part of the ${emiWord(loan)}. Collected separately.',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,

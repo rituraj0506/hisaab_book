@@ -104,7 +104,7 @@ Future<FakeLoansRepository> pumpLoansApp(
 void main() {
   // -------------------------------------------------------------------------
   group('LoanPreview from a saved loan', () {
-    test('reads borrower, progress, next due and kisht status', () {
+    test('reads borrower, progress, next due and EMI status', () {
       final l = saved(savedJson(
         overdueCount: 2,
         overdueAmount: 19666.66,
@@ -147,14 +147,14 @@ void main() {
 
   // -------------------------------------------------------------------------
   group('where the loan stands (one line)', () {
-    test('late kishte: count, amount and days', () {
+    test('late EMIs: count, amount and days', () {
       final s = LoanStanding.of(saved(savedJson(overdueCount: 2, overdueAmount: 19666.66, daysOverdue: 40)));
-      expect(s.text, '2 kishte late · ₹19,666.66 · 40 days');
+      expect(s.text, '2 EMIs late · ₹19,666.66 · 40 days');
     });
 
-    test('one late kisht, one day', () {
+    test('one late EMI, one day', () {
       final s = LoanStanding.of(saved(savedJson(overdueCount: 1, overdueAmount: 9833.33, daysOverdue: 1)));
-      expect(s.text, '1 kisht late · ₹9,833.33 · 1 day');
+      expect(s.text, '1 EMI late · ₹9,833.33 · 1 day');
     });
 
     test('byaj months late', () {
@@ -162,7 +162,7 @@ void main() {
       expect(LoanStanding.of(saved(json)).text, '2 months byaj late · ₹2,000 · 35 days');
     });
 
-    test('next kisht, due today, closed, nothing due', () {
+    test('next EMI, due today, closed, nothing due', () {
       expect(LoanStanding.of(saved(savedJson())).text, 'Next ₹9,833.33 on 3 Jan');
       final now = DateTime.now();
       final today = LoanDraft.ymd(now);
@@ -337,7 +337,7 @@ void main() {
       expect(find.text('2 active'), findsOneWidget);
       expect(find.text('Sandeep'), findsOneWidget);
       expect(find.text('Next ₹9,833.33 on 3 Jan'), findsOneWidget);
-      expect(find.text('2 kishte late · ₹19,666.66 · 40 days'), findsOneWidget);
+      expect(find.text('2 EMIs late · ₹19,666.66 · 40 days'), findsOneWidget);
       expect(find.text('Done'), findsNothing); // closed tab
 
       await tester.tap(find.text('Closed'));
@@ -359,7 +359,7 @@ void main() {
       expect(find.text('No loan matches "zzz"'), findsOneWidget);
     });
 
-    testWidgets('tap a loan: details with kishte; tap a kisht: its breakup', (tester) async {
+    testWidgets('tap a loan: details with EMIs; tap an EMI: its breakup', (tester) async {
       await pumpLoans(tester, [
         saved(savedJson(overdueCount: 1, overdueAmount: 9833.33, daysOverdue: 3, kishtStatuses: ['overdue'])),
       ]);
@@ -368,15 +368,15 @@ void main() {
 
       expect(find.text('Still to collect'), findsOneWidget);
       expect(find.text('₹1,18,000'), findsOneWidget);
-      expect(find.text('1 kisht late · ₹9,833.33 · 3 days'), findsOneWidget);
-      expect(find.text('KISHTE (12)'), findsOneWidget);
+      expect(find.text('1 EMI late · ₹9,833.33 · 3 days'), findsOneWidget);
+      expect(find.text('EMIs (12)'), findsOneWidget);
       expect(find.text('LOAN DETAILS'), findsOneWidget);
       expect(find.text('18% on loan amount'), findsOneWidget);
       expect(find.textContaining('cannot be edited or deleted'), findsOneWidget);
 
       await tester.tap(find.text('#1'));
       await tester.pumpAndSettle();
-      expect(find.text('Kisht 1 of 12'), findsOneWidget);
+      expect(find.text('EMI 1 of 12'), findsOneWidget);
       expect(find.textContaining('Late by'), findsOneWidget);
       expect(find.textContaining('a penalty of ₹590 is added once'), findsOneWidget);
     });

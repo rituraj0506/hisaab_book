@@ -48,7 +48,7 @@ class FakePaymentsRepository implements PaymentsRepository {
       return;
     }
     if (amount > due) {
-      throw ApiException('This is more than the kishte still due (₹${due.toStringAsFixed(2)}).', statusCode: 400);
+      throw ApiException('This is more than the EMIs still due (₹${due.toStringAsFixed(2)}).', statusCode: 400);
     }
   }
 

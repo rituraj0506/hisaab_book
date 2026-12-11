@@ -58,6 +58,7 @@ describe('GET /dashboard', () => {
       collectedToday: { count: 0, amount: 0 },
       collectedThisMonth: { count: 0, amount: 0 },
       givenThisMonth: { count: 0, amount: 0 },
+      numberPending: 0,
       recentLoans: [],
     });
   });

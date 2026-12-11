@@ -172,7 +172,7 @@ void main() {
       final c = make()..setAmount(200000);
       await settle();
       expect(c.state.splitStatus, SplitStatus.failure);
-      expect(c.state.splitError, contains('more than the kishte still due'));
+      expect(c.state.splitError, contains('more than the EMIs still due'));
       expect(c.state.canSave, isFalse);
       await c.close();
     });
@@ -310,7 +310,7 @@ void main() {
       await tester.pump(const Duration(seconds: 9)); // let the "received" snackbar (8 s, has Receipt) go
       await tester.pumpAndSettle();
 
-      await tester.drag(find.text('KISHTE (12)'), const Offset(0, -500));
+      await tester.drag(find.text('EMIs (12)'), const Offset(0, -500));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();

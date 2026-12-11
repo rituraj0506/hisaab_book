@@ -10,6 +10,8 @@ import 'package:hisabbook/core/routes/app_routes.dart';
 import 'package:hisabbook/core/theme/app_theme.dart';
 import 'package:hisabbook/features/collections/data/collections_repository_impl.dart';
 import 'package:hisabbook/features/collections/data/models/collection_models.dart';
+import 'package:hisabbook/features/collections/data/models/dues_models.dart';
+import 'package:hisabbook/features/collections/presentation/cubits/dues_cubit.dart';
 import 'package:hisabbook/features/collections/domain/collections_repository.dart';
 import 'package:hisabbook/features/collections/presentation/pages/collections_page.dart';
 import 'package:hisabbook/features/loans/domain/loans_repository.dart';
@@ -68,11 +70,47 @@ Map<String, dynamic> dataJson(
   'items': items,
 };
 
-/// Fake server for /collections: answers from [byView] and records each call.
+/// Fake server for /collections and /collections/dues: answers from [byView] /
+/// [dues] and records each call. Without [dues], the by-date lists are made from
+/// [byView] (today → To collect, overdue → Overdue).
 class FakeCollectionsRepository implements CollectionsRepository {
-  FakeCollectionsRepository(this.byView);
+  FakeCollectionsRepository(this.byView, {this.dues});
 
   final Map<CollectionView, List<Map<String, dynamic>>> byView;
+  final Map<DuesMode, List<Map<String, dynamic>>>? dues;
+  final duesCalls = <({DuesMode mode, DateTime? from, DateTime? to, String search})>[];
+  final duesCursors = <String?>[];
+
+  @override
+  Future<DuesData> loadDues({
+    required DuesMode mode,
+    DateTime? from,
+    DateTime? to,
+    String search = '',
+    String? cursor,
+    int limit = 30,
+  }) async {
+    duesCalls.add((mode: mode, from: from, to: to, search: search));
+    duesCursors.add(cursor);
+    if (failWith != null) {
+      final e = failWith!;
+      failWith = null;
+      throw e;
+    }
+    final all = dues?[mode] ??
+        [
+          for (final i in byView[mode == DuesMode.overdue ? CollectionView.overdue : CollectionView.today] ?? const <Map<String, dynamic>>[])
+            dueFromItem(i, mode),
+        ];
+    final items = all
+        .where((i) => search.isEmpty || ((i['loan'] as Map)['borrower']['name'] as String).toLowerCase().contains(search.toLowerCase()))
+        .toList();
+    final start = cursor == null ? 0 : int.parse(cursor);
+    final page = items.skip(start).take(pageSize).toList();
+    final next = start + pageSize < items.length ? '${start + pageSize}' : null;
+    final whole = duesJson(mode.api, items);
+    return DuesData.fromJson({...whole, 'items': page, 'nextCursor': next});
+  }
   final calls = <({CollectionView view, int days, String search})>[];
 
   /// The cursor sent with each call (null = first page).
@@ -122,6 +160,64 @@ class FakeCollectionsRepository implements CollectionsRepository {
       'nextCursor': next,
     });
   }
+}
+
+
+/// One loan on the by-date list (GET /collections/dues).
+Map<String, dynamic> dueJson({
+  String id = 'l1',
+  String name = 'Sandeep',
+  String number = 'Loan-1',
+  String? vehicle,
+  bool late = true,
+  double amount = 2200,
+  double penaltyLeft = 0,
+}) => {
+  'loan': {
+    ...savedJson(id: id, name: name, number: number),
+    'asset': vehicle == null ? null : {'vehicleNumber': vehicle},
+    'purpose': vehicle == null ? null : 'e_rickshaw',
+    'penaltyLeft': penaltyLeft,
+  },
+  'kishte': late
+      ? [
+          {'no': 1, 'dueOn': '2027-01-03', 'left': amount / 2, 'late': true},
+          {'no': 2, 'dueOn': '2027-01-04', 'left': amount / 2, 'late': true},
+        ]
+      : [
+          {'no': 3, 'dueOn': '2027-01-05', 'left': amount, 'late': false},
+        ],
+  'firstDueOn': late ? '2027-01-03' : '2027-01-05',
+  'lastDueOn': late ? '2027-01-04' : '2027-01-05',
+  'daysLate': late ? 2 : 0,
+  'amount': amount,
+};
+
+Map<String, dynamic> duesJson(String mode, List<Map<String, dynamic>> items, {String? next, int? loans}) => {
+  'asOf': '2027-01-05',
+  'mode': mode,
+  'from': null,
+  'to': '2027-01-04',
+  'total': {
+    'loans': loans ?? items.length,
+    'kishte': items.fold<int>(0, (t, i) => t + (i['kishte'] as List).length),
+    'amount': items.fold<double>(0, (t, i) => t + (i['amount'] as num).toDouble()),
+  },
+  'items': items,
+  'nextCursor': next,
+};
+
+/// An old-style collections item turned into a by-date item (so older tests keep working):
+/// overdue → its late amount, otherwise what is due today (or late).
+Map<String, dynamic> dueFromItem(Map<String, dynamic> item, DuesMode mode) {
+  final overdue = ((item['overdue'] as Map)['amount'] as num).toDouble();
+  final today = ((item['dueToday'] as Map)['amount'] as num).toDouble();
+  final amount = mode == DuesMode.overdue || today == 0 ? overdue : today;
+  final late = mode == DuesMode.overdue || today == 0;
+  return {
+    ...dueJson(late: late, amount: amount),
+    'loan': {...item['loan'] as Map<String, dynamic>, 'penaltyLeft': item['penalty'] ?? 0},
+  };
 }
 
 Future<FakePaymentsRepository> pumpCollections(
@@ -248,141 +344,148 @@ void main() {
     });
   });
 
-  group('widgets', () {
-    testWidgets('today: totals, collected today, a card with late + today', (
-      tester,
-    ) async {
-      await pumpCollections(
-        tester,
-        FakeCollectionsRepository({
-          CollectionView.today: [itemJson()],
-        }),
-      );
-      expect(find.text('Collections'), findsOneWidget);
-      expect(find.text('Collected today ₹5,000 · 3 payments'), findsOneWidget);
-      expect(find.text('₹1,100'), findsWidgets); // Today tile + card
-      expect(find.text('₹4,400'), findsOneWidget); // Late tile
-      expect(find.text('Sandeep'), findsOneWidget);
-      expect(find.text('Kisht due today'), findsOneWidget);
-      expect(find.text('₹2,200 late (2 days)'), findsOneWidget);
-      expect(
-        find.widgetWithText(FilledButton, 'Collect ₹3,300'),
-        findsOneWidget,
-      );
+
+  // -------------------------------------------------------------------------
+  // Collections by date (client requirement #2, 11 Dec 2026).
+  group('by date: models and HTTP', () {
+    test('preset dates on a day', () {
+      final t = DateTime(2027, 1, 20, 15);
+      expect(DuesDates.of(DuesPreset.today, t), DuesDates(DuesPreset.today, DateTime(2027, 1, 20), DateTime(2027, 1, 20)));
+      expect(DuesDates.of(DuesPreset.allLate, t).from, isNull);
+      expect(DuesDates.of(DuesPreset.allLate, t).to, DateTime(2027, 1, 19));
+      expect(DuesDates.of(DuesPreset.nextWeek, t).from, DateTime(2027, 1, 21));
+      expect(DuesDates.of(DuesPreset.nextWeek, t).to, DateTime(2027, 1, 27));
+      final m = DuesDates.of(DuesPreset.thisMonth, DateTime(2028, 2, 10));
+      expect([m.from, m.to], [DateTime(2028, 2, 1), DateTime(2028, 2, 29)]);
+      expect(DuesDates.of(DuesPreset.today, t).text, '20/01/2027');
+      expect(m.text, '01/02/2028 – 29/02/2028');
+      expect(DuesDates.of(DuesPreset.allLate, t).text, 'Till 19/01/2027');
     });
 
-    testWidgets(
-      'Collect opens the sheet with late + today typed in; list reloads after',
-      (tester) async {
-        final repo = FakeCollectionsRepository({
-          CollectionView.today: [itemJson()],
-        });
-        final payments = await pumpCollections(tester, repo);
-        await tester.tap(find.widgetWithText(FilledButton, 'Collect ₹3,300'));
-        await tester.pumpAndSettle(const Duration(milliseconds: 500));
-        expect(find.text('Collect payment'), findsOneWidget);
-        expect(
-          tester
-              .widget<TextField>(
-                find.widgetWithText(TextField, 'Amount received'),
-              )
-              .controller!
-              .text,
-          '3300',
-        );
+    test('dues answer: total for all pages, items, joining pages', () {
+      final first = DuesData.fromJson(duesJson('overdue', [dueJson()], next: 'c1', loans: 2));
+      expect([first.mode, first.loans, first.total, first.nextCursor], [DuesMode.overdue, 2, 2200.0, 'c1']);
+      final i = first.items.single;
+      expect([i.daysLate, i.amount, i.kishte.length, i.kishte.first.late], [2, 2200.0, 2, true]);
+      final both = first.followedBy(DuesData.fromJson(duesJson('overdue', [dueJson(id: 'l2', name: 'Amit')])));
+      expect(both.items.map((x) => x.loan.borrowerName), ['Sandeep', 'Amit']);
+      expect([both.loans, both.nextCursor], [2, null]);
+    });
 
-        repo.byView[CollectionView.today] = []; // paid up
-        await tester.tap(
-          find.widgetWithText(FilledButton, 'Collect ₹3,300').last,
-        );
-        await tester.pumpAndSettle();
-        expect(payments.collects.single.amount, 3300);
-        expect(
-          find.text('₹3,300 from Sandeep · ₹1,14,700 left'),
-          findsOneWidget,
-        );
-        expect(repo.calls, hasLength(2));
-        expect(find.text('Nothing due today'), findsOneWidget);
-        await tester.pump(const Duration(seconds: 5));
-      },
-    );
-
-    testWidgets('Late tab: loads overdue, shows kishte and days late', (
-      tester,
-    ) async {
-      final repo = FakeCollectionsRepository({
-        CollectionView.overdue: [
-          itemJson(
-            id: 'l2',
-            name: 'Amit',
-            number: 'Loan-2',
-            overdue: 19666.66,
-            days: 40,
-            today: 0,
-          ),
-          itemJson(),
-        ],
+    test('HTTP: GET /collections/dues with mode, dates, search, paging', () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final adapter = FakeAdapter((_) => (200, {'success': true, 'data': duesJson('collect', [])}));
+      final dio = Dio(BaseOptions(baseUrl: 'http://test/api/v1'))..httpClientAdapter = adapter;
+      final repo = CollectionsRepositoryImpl(DioClient(storage: SecureStorage(), dio: dio));
+      await repo.loadDues(mode: DuesMode.collect, from: DateTime(2026, 12, 2), to: DateTime(2026, 12, 2), search: ' up32 ');
+      expect(adapter.requests.last.path, '/collections/dues');
+      expect(adapter.requests.last.queryParameters, {
+        'mode': 'collect', 'from': '2026-12-02', 'to': '2026-12-02', 'search': 'up32', 'limit': 30,
       });
-      await pumpCollections(tester, repo);
-      await tester.tap(find.text('Late'));
-      await tester.pumpAndSettle();
-      expect(repo.calls.last.view, CollectionView.overdue);
-      expect(find.text('2 kishte · 40 days late'), findsOneWidget);
-      expect(find.text('₹1,100 also due today'), findsOneWidget); // Sandeep
-      expect(
-        find.widgetWithText(FilledButton, 'Collect ₹19,666.66'),
-        findsOneWidget,
-      );
+      await repo.loadDues(mode: DuesMode.overdue, to: DateTime(2026, 12, 1), cursor: 'c9');
+      expect(adapter.requests.last.queryParameters, {'mode': 'overdue', 'to': '2026-12-01', 'limit': 30, 'cursor': 'c9'});
     });
 
-    testWidgets('opened on Late from the Home tile', (tester) async {
+    test('cubit: switching mode keeps a picked range; Today ↔ All late; a range is capped at a year', () async {
       final repo = FakeCollectionsRepository({});
-      await pumpCollections(tester, repo, view: CollectionView.overdue);
-      expect(repo.calls.single.view, CollectionView.overdue);
-      expect(find.text('No one is late'), findsOneWidget);
+      final c = DuesCubit(repo, today: DateTime(2027, 1, 20));
+      expect(c.state.dates.preset, DuesPreset.today);
+      c.selectMode(DuesMode.overdue);
+      expect(c.state.dates.preset, DuesPreset.allLate);
+      c.selectRange(DateTime(2026, 12, 1), DateTime(2026, 12, 31));
+      c.selectMode(DuesMode.collect);
+      expect(c.state.dates, DuesDates(DuesPreset.range, DateTime(2026, 12, 1), DateTime(2026, 12, 31)));
+      c.selectRange(DateTime(2025, 1, 1), DateTime(2027, 1, 1));
+      expect(c.state.dates.to, DateTime(2026, 1, 2)); // 366 days
+      c.selectDate(DateTime(2026, 12, 2, 18));
+      expect(c.state.dates, DuesDates(DuesPreset.date, DateTime(2026, 12, 2), DateTime(2026, 12, 2)));
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.duesCalls.last.from, DateTime(2026, 12, 2));
+      await c.close();
     });
+  });
 
-    testWidgets('Coming up: day chips change the window', (tester) async {
-      final repo = FakeCollectionsRepository({
-        CollectionView.upcoming: [
-          itemJson(overdue: 0, overdueCount: 0, days: 0, today: 0),
+  group('by date: screen', () {
+    testWidgets('Collect Payment: today, total card, cards like the client screen', (tester) async {
+      final repo = FakeCollectionsRepository({}, dues: {
+        DuesMode.collect: [
+          dueJson(vehicle: 'UP 32 AB 1234', late: false, amount: 1100),
+          dueJson(id: 'l2', name: 'Amit', number: 'Loan-2', late: false, amount: 1100),
         ],
       });
-      await pumpCollections(tester, repo, view: CollectionView.upcoming);
-      expect(find.text('7 kishte · from 6 Jan'), findsOneWidget);
-      expect(
-        find.widgetWithText(FilledButton, 'Collect'),
-        findsOneWidget,
-      ); // nothing pending now
-      await tester.tap(find.text('15 days'));
-      await tester.pumpAndSettle();
-      expect(repo.calls.last, (
-        view: CollectionView.upcoming,
-        days: 15,
-        search: '',
-      ));
-      expect(find.text('Next 15 days'), findsOneWidget);
-    });
-
-    testWidgets('search waits for typing to stop; no match says so', (
-      tester,
-    ) async {
-      final repo = FakeCollectionsRepository({
-        CollectionView.today: [itemJson()],
-      });
       await pumpCollections(tester, repo);
-      await tester.enterText(find.byType(TextField), 'zzz');
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(repo.calls, hasLength(1));
-      await tester.pumpAndSettle(const Duration(milliseconds: 500));
-      expect(repo.calls.last.search, 'zzz');
-      expect(find.text('No one matches "zzz"'), findsOneWidget);
+      expect(find.text('Collect payment'), findsOneWidget); // title
+      final now = DateTime.now();
+      final todayText = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
+      expect(tester.widget<Text>(find.byKey(const Key('dues-dates'))).data, todayText);
+      expect(tester.widget<Text>(find.byKey(const Key('dues-total'))).data, '₹2,200');
+      expect(find.text('2 loans · 2 EMIs'), findsOneWidget);
+      // Vehicle number on top only where the loan has one; never "Reg. No.".
+      expect(find.text('Vehicle no. : UP 32 AB 1234'), findsOneWidget);
+      expect(find.textContaining('Reg. No'), findsNothing);
+      for (final label in ['Customer name', 'Type', 'Agreement no.', 'Amount']) {
+        expect(find.text(label), findsNWidgets(2), reason: label);
+      }
+      expect(find.text('Loan-2'), findsOneWidget);
+      expect(find.text('Collect ₹1,100'), findsNWidgets(2));
+      expect(repo.duesCalls.single.mode, DuesMode.collect);
+      // Old tabs are gone.
+      expect(find.text('Next 7 days'), findsOneWidget); // a date chip now, not a tab
+      expect(find.text('Late'), findsNothing);
     });
 
-    testWidgets('error shows a retry that loads again', (tester) async {
-      final repo = FakeCollectionsRepository({
-        CollectionView.today: [itemJson()],
-      })..failWith = ApiException('Server is down', statusCode: 500);
+    testWidgets('Overdue tile: all late EMIs, days late in red; switch to To collect', (tester) async {
+      final repo = FakeCollectionsRepository({}, dues: {DuesMode.overdue: [dueJson()]});
+      await pumpCollections(tester, repo, view: CollectionView.overdue);
+      expect(find.text('Overdue'), findsWidgets);
+      expect(repo.duesCalls.single.mode, DuesMode.overdue);
+      expect(repo.duesCalls.single.from, isNull); // every late kisht
+      expect(find.text('Late amount'), findsOneWidget);
+      expect(find.text('2 EMIs · 03/01 – 04/01 · 2 days late'), findsOneWidget);
+      await tester.tap(find.text('To collect'));
+      await tester.pumpAndSettle();
+      expect(repo.duesCalls.last.mode, DuesMode.collect);
+      expect(find.text('Today'), findsOneWidget);
+    });
+
+    testWidgets('Due This Week tile opens the next 7 days; This month asks the whole month', (tester) async {
+      final repo = FakeCollectionsRepository({});
+      await pumpCollections(tester, repo, view: CollectionView.upcoming);
+      final now = DateTime.now();
+      final t = DateTime(now.year, now.month, now.day);
+      expect(repo.duesCalls.single.from, t.add(const Duration(days: 1)));
+      expect(repo.duesCalls.single.to, t.add(const Duration(days: 7)));
+      await tester.tap(find.text('This month'));
+      await tester.pumpAndSettle();
+      expect(repo.duesCalls.last.from, DateTime(t.year, t.month));
+      expect(repo.duesCalls.last.to, DateTime(t.year, t.month + 1, 0));
+      expect(find.textContaining('Nothing to collect on'), findsOneWidget);
+    });
+
+    testWidgets('Pick date opens a calendar; Pick range opens a range picker', (tester) async {
+      await pumpCollections(tester, FakeCollectionsRepository({}));
+      await tester.tap(find.text('Pick date'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pick range'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DateRangePickerDialog), findsOneWidget);
+    });
+
+    testWidgets('search waits for typing to stop; a vehicle number is sent as typed', (tester) async {
+      final repo = FakeCollectionsRepository({}, dues: {DuesMode.collect: [dueJson(late: false)]});
+      await pumpCollections(tester, repo);
+      await tester.enterText(find.widgetWithText(TextField, 'Name, mobile, loan or vehicle no.'), 'up32');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(repo.duesCalls.last.search, 'up32');
+    });
+
+    testWidgets('error: message and Try again loads again', (tester) async {
+      final repo = FakeCollectionsRepository({}, dues: {DuesMode.collect: [dueJson(late: false)]})
+        ..failWith = ApiException('Server is down');
       await pumpCollections(tester, repo);
       expect(find.text('Server is down'), findsOneWidget);
       await tester.tap(find.text('Try again'));
@@ -390,98 +493,41 @@ void main() {
       expect(find.text('Sandeep'), findsOneWidget);
     });
 
-    List<Map<String, dynamic>> many(int n) => [
-      for (var i = 0; i < n; i++)
-        itemJson(
-          id: 'p$i',
-          name: 'Person ${i.toString().padLeft(2, '0')}',
-          number: 'Loan-$i',
-        ),
-    ];
-
-    testWidgets(
-      'paging: 10 at a time, the next page comes on scroll, all 25 in the end',
-      (tester) async {
-        final repo = FakeCollectionsRepository({CollectionView.today: many(25)})
-          ..pageSize = 10;
-        await pumpCollections(tester, repo);
-        expect(find.text('Person 00'), findsOneWidget);
-        expect(repo.cursors, [null]);
-        final list = find.byType(Scrollable).last;
-        await tester.scrollUntilVisible(
-          find.text('All 25 loans shown'),
-          400,
-          scrollable: list,
-        );
-        expect(repo.cursors, [null, '10', '20']);
-        expect(find.text('Person 24'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'paging: a short first page still fetches the rest without a scroll',
-      (tester) async {
-        final repo = FakeCollectionsRepository({CollectionView.today: many(3)})
-          ..pageSize = 2;
-        await pumpCollections(tester, repo);
-        expect(repo.cursors, [null, '2']);
-        expect(find.text('Person 02'), findsOneWidget);
-        expect(find.text('All 3 loans shown'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'paging: a failed next page keeps the list, no automatic retries; Try again loads it',
-      (tester) async {
-        final repo = FakeCollectionsRepository({CollectionView.today: many(3)})
-          ..pageSize = 2
-          ..failMoreWith = ApiException('Network', statusCode: 500);
-        await pumpCollections(tester, repo);
-        expect(find.text('Person 00'), findsOneWidget);
-        expect(find.text('Person 02'), findsNothing);
-        expect(find.text('Could not load more · Try again'), findsOneWidget);
-        await tester.drag(find.byType(Scrollable).last, const Offset(0, -200));
-        await tester.pumpAndSettle();
-        expect(
-          repo.cursors.where((c) => c == '2'),
-          hasLength(1),
-        ); // not hammered
-        await tester.tap(find.text('Could not load more · Try again'));
-        await tester.pumpAndSettle();
-        expect(find.text('Person 02'), findsOneWidget);
-        expect(find.text('All 3 loans shown'), findsOneWidget);
-        expect(repo.cursors.where((c) => c == '2'), hasLength(2));
-      },
-    );
-
-    testWidgets('paging: changing the tab starts again from page 1', (
-      tester,
-    ) async {
-      final repo = FakeCollectionsRepository({
-        CollectionView.today: many(3),
-        CollectionView.overdue: many(3),
+    testWidgets('paging: every loan once, the total stays the whole list', (tester) async {
+      final repo = FakeCollectionsRepository({}, dues: {
+        DuesMode.collect: [for (var i = 0; i < 5; i++) dueJson(id: 'l$i', name: 'Borrower $i', late: false)],
       })..pageSize = 2;
       await pumpCollections(tester, repo);
-      await tester.tap(find.text('Late'));
+      for (var i = 0; i < 5; i++) {
+        await tester.scrollUntilVisible(find.text('Borrower $i'), 300, scrollable: find.byType(Scrollable).last);
+      }
       await tester.pumpAndSettle();
-      expect(repo.calls[2].view, CollectionView.overdue);
-      expect(repo.cursors[2], isNull);
-      expect(find.text('All 3 loans shown'), findsOneWidget);
+      expect(find.text('All 5 loans shown'), findsOneWidget);
+      expect(repo.duesCursors.where((c) => c != null), hasLength(2));
     });
 
-    testWidgets('tap a card: opens the loan, reloads on the way back', (
-      tester,
-    ) async {
-      final repo = FakeCollectionsRepository({
-        CollectionView.today: [itemJson()],
-      });
+    testWidgets('Collect from a card: sheet opens with that amount; the list reloads after', (tester) async {
+      final repo = FakeCollectionsRepository({}, dues: {DuesMode.collect: [dueJson(late: false, amount: 1100)]});
       await pumpCollections(tester, repo);
+      final before = repo.duesCalls.length;
+      await tester.tap(find.text('Collect ₹1,100'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, '1100'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Collect ₹1,100').last);
+      await tester.pumpAndSettle();
+      expect(repo.duesCalls.length, greaterThan(before));
+      expect(find.text('Receipt'), findsOneWidget); // snackbar action
+    });
+
+    testWidgets('tap a card: opens the loan, reloads on the way back', (tester) async {
+      final repo = FakeCollectionsRepository({}, dues: {DuesMode.collect: [dueJson(late: false)]});
+      await pumpCollections(tester, repo);
+      final before = repo.duesCalls.length;
       await tester.tap(find.text('Sandeep'));
       await tester.pumpAndSettle();
-      expect(find.text('Still to collect'), findsOneWidget); // loan details
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(repo.calls, hasLength(2));
+      expect(repo.duesCalls.length, greaterThan(before));
     });
   });
 }

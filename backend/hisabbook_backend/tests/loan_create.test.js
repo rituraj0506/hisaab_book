@@ -81,7 +81,7 @@ describe('POST /loans/preview', () => {
     expect(res.body.data.loan.installmentAmount).toBe(9833.33);
   });
 
-  test('processing fee 2.5% cut from payout → ₹97,500 in hand, kishte unchanged', async () => {
+  test('processing fee 2.5% cut from payout → ₹97,500 in hand, EMIs unchanged', async () => {
     const { owner } = await setup();
     const res = await preview(owner, loanA({ charges: [{ name: 'Processing fee', percent: 2.5 }] }));
     const loan = res.body.data.loan;
@@ -102,7 +102,7 @@ describe('POST /loans/preview', () => {
     expect(loan.totalOutstanding).toBe(120500);
   });
 
-  test('upfront interest + fee → ₹79,500 in hand, kisht 8,333.33', async () => {
+  test('upfront interest + fee → ₹79,500 in hand, EMI 8,333.33', async () => {
     const { owner } = await setup();
     const res = await preview(owner, loanA({
       upfrontInterest: true, charges: [{ name: 'Processing fee', percent: 2.5 }],

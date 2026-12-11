@@ -9,6 +9,14 @@ const borrowerRepository = require('../borrowers/borrower.repository');
 const loanRepository = require('./loan.repository');
 const Transaction = require('../transactions/transaction.model');
 const { sha256 } = require('../../utils/generate_id');
+const Loan = require('./loan.model');
+const {
+  assetFieldsFromInput,
+  assetResponse,
+  assetHistoryResponse,
+  numberWarnings,
+  assetPatch,
+} = require('./loan.asset');
 const {
   effectiveKishte,
   kishtPenaltyLeftPaise,
@@ -243,6 +251,7 @@ function buildLoanFields(rawInput) {
     kind: input.kind,
     status: LOAN_STATUS.ACTIVE,
     principalPaise,
+    ...assetFieldsFromInput(input),
     startDate,
     note: input.note,
     penaltyPaise: rupeesToPaise(input.penalty?.amount ?? 0),
@@ -346,6 +355,8 @@ function commonResponse(loan) {
     kind: kindOf(loan),
     status: loan.status ?? LOAN_STATUS.ACTIVE,
     borrower: borrowerOf(loan),
+    // purpose, purposeOther, asset { vehicleNumber, chassisNumber, details }, numberPending
+    ...assetResponse({ ...loan, status: loan.status ?? LOAN_STATUS.ACTIVE }),
     principal: paiseToRupees(loan.principalPaise),
     givenOn: formatDate(loan.startDate),
     note: loan.note ?? null,
@@ -615,7 +626,9 @@ async function previewLoan(ownerId, input) {
   delete loan.borrower;
   delete loan.closedAt;
   delete loan.createdAt;
-  return loan;
+  // Same vehicle / chassis number on another open loan: a warning, the lender may go on.
+  const warnings = await numberWarnings(Loan, ownerId, fields.asset ?? {});
+  return { loan, warnings };
 }
 
 const nextLoanNumber = (ownerId) => loanRepository.peekNextLoanNumber(ownerId);
@@ -679,7 +692,8 @@ async function createLoan(ownerId, input, { idempotencyKey } = {}) {
         amountPaise: created.payoutPaise ?? created.principalPaise,
       });
       const saved = await loanRepository.findOne(ownerId, created._id);
-      return { loan: toLoanResponse(saved, parseDate(todayInIndia())), replayed: false };
+      const warnings = await numberWarnings(Loan, ownerId, saved.asset ?? {}, saved._id);
+      return { loan: toLoanResponse(saved, parseDate(todayInIndia())), replayed: false, warnings };
     } catch (err) {
       if (isDuplicate(err, 'idempotencyKey')) {
         const existing = await loanRepository.findByIdempotencyKey(ownerId, idempotencyKey);
@@ -705,7 +719,46 @@ async function getLoan(ownerId, loanId, { asOf } = {}) {
   if (asOfDate < loan.startDate) {
     throw ApiError.badRequest('asOf cannot be before the loan start date');
   }
-  return toLoanResponse(loan, asOfDate);
+  return { ...toLoanResponse(loan, asOfDate), assetHistory: assetHistoryResponse(loan) };
+}
+
+const ASSET_HISTORY_LIMIT = 50;
+
+/**
+ * PATCH /loans/:loanId/asset — purpose, vehicle / chassis number, details only. Money is never
+ * touched. Every real change is kept in assetHistory. Cancelled loans cannot be changed.
+ */
+async function updateAsset(ownerId, loanId, body) {
+  const loan = await loanRepository.findOne(ownerId, loanId);
+  if (!loan) throw ApiError.notFound('Loan not found');
+  if (loan.status === LOAN_STATUS.CANCELLED) {
+    throw ApiError.conflict('This loan was cancelled, so it cannot be changed.', { code: 'LOAN_CANCELLED' });
+  }
+  const { set, unset, changes, next } = assetPatch(loan, body);
+  if (changes.length) {
+    const update = { $push: { assetHistory: { $each: [{ at: new Date(), changes }], $slice: -ASSET_HISTORY_LIMIT } } };
+    if (Object.keys(set).length) update.$set = set;
+    if (Object.keys(unset).length) update.$unset = unset;
+    await Loan.updateOne({ _id: loan._id, ownerId, status: { $ne: LOAN_STATUS.CANCELLED } }, update);
+  }
+  const saved = await loanRepository.findOne(ownerId, loanId);
+  const warnings = changes.length
+    ? await numberWarnings(
+      Loan,
+      ownerId,
+      {
+        vehicleKey: changes.some((c) => c.field === 'vehicleNumber') ? saved.asset?.vehicleKey : undefined,
+        chassisKey: changes.some((c) => c.field === 'chassisNumber') ? saved.asset?.chassisKey : undefined,
+      },
+      saved._id,
+    )
+    : [];
+  return {
+    loan: { ...toLoanResponse(saved, parseDate(todayInIndia())), assetHistory: assetHistoryResponse(saved) },
+    warnings,
+    changed: changes.length > 0,
+    next,
+  };
 }
 
 async function listLoans(ownerId, query) {
@@ -724,6 +777,9 @@ async function listLoans(ownerId, query) {
 
 /** Loans per status for the list tabs: { active, closed }. */
 const countLoans = (ownerId) => loanRepository.countByStatus(ownerId);
+
+/** Open vehicle loans still waiting for the vehicle number. */
+const countNumberPending = (ownerId) => loanRepository.countNumberPending(ownerId);
 
 /** Map borrowerId -> { activeCount, totalOutstanding } for the borrower list. */
 async function summarizeByBorrower(ownerId, borrowerIds) {
@@ -753,6 +809,8 @@ async function summarizeByBorrower(ownerId, borrowerIds) {
 }
 
 module.exports = {
+  updateAsset,
+  countNumberPending,
   // maths (exported for unit tests)
   interestPaise,
   balanceAsOf,

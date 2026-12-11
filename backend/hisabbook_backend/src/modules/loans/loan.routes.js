@@ -10,12 +10,14 @@ const {
   loanDetailsQuery,
   listLoansQuery,
 } = require('./loan.validation');
+const { assetPatchSchema } = require('./loan.asset');
 
 const router = express.Router();
 
 router.use(asyncHandler(requireAuth));
 
-// No edit or delete routes on purpose: a saved loan never changes (decision P8).
+// No edit or delete of a loan's money on purpose: a saved loan's amounts never change (P8).
+// Only what the loan is for and its vehicle / asset numbers can be changed (loan.asset.js).
 router.post('/preview', validate({ body: previewLoanSchema }), asyncHandler(controller.preview));
 router.get('/next-number', asyncHandler(controller.nextNumber));
 router.get('/counts', asyncHandler(controller.counts));
@@ -25,6 +27,12 @@ router.get(
   '/:loanId',
   validate({ params: loanIdParams, query: loanDetailsQuery }),
   asyncHandler(controller.getOne),
+);
+
+router.patch(
+  '/:loanId/asset',
+  validate({ params: loanIdParams, body: assetPatchSchema }),
+  asyncHandler(controller.updateAsset),
 );
 
 module.exports = router;

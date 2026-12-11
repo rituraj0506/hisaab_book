@@ -5,7 +5,7 @@ enum ReportType {
   expected(
     'expected',
     'Expected repayments',
-    'Kishte due in a time, with what is paid and left',
+    'EMIs due in a time, with what is paid and left',
   ),
   collection(
     'collection',

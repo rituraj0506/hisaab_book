@@ -133,7 +133,20 @@ class BorrowerModel extends Equatable {
     this.deletedAt,
     this.pastLoans = 0,
     this.history = const [],
+    this.vehicleNumbers = const [],
   });
+
+  /// Vehicle / chassis numbers on their loans (list only), to search by them.
+  final List<String> vehicleNumbers;
+
+  /// True when [query] matches one of [vehicleNumbers] (any spacing / case).
+  bool matchesNumber(String query) {
+    final q = query.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    if (q.length < 2) return false;
+    return vehicleNumbers.any(
+      (n) => n.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '').contains(q),
+    );
+  }
 
   final String id;
   final String name;
@@ -201,6 +214,10 @@ class BorrowerModel extends Equatable {
         for (final h in (json['history'] as List<dynamic>? ?? const []))
           BorrowerHistoryEntry.fromJson(h as Map<String, dynamic>),
       ],
+      vehicleNumbers: [
+        for (final n in (json['vehicleNumbers'] as List<dynamic>? ?? const []))
+          if (n is String) n,
+      ],
     );
   }
 
@@ -219,5 +236,6 @@ class BorrowerModel extends Equatable {
     deletedAt,
     pastLoans,
     history,
+    vehicleNumbers,
   ];
 }

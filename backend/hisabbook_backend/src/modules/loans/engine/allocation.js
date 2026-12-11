@@ -25,7 +25,7 @@ function tooMuch(duePaise, purpose = PURPOSE.ALL) {
   }
   if (purpose === PURPOSE.KISHT) {
     return ApiError.badRequest(
-      `This is more than the kishte still due (${rupees(duePaise)}). Enter ${rupees(duePaise)} or less. Penalty is paid separately.`,
+      `This is more than the EMIs still due (${rupees(duePaise)}). Enter ${rupees(duePaise)} or less. Penalty is paid separately.`,
     );
   }
   return ApiError.badRequest(

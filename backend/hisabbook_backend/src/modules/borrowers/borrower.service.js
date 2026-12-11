@@ -142,7 +142,8 @@ async function getBorrower(ownerId, borrowerId) {
 }
 
 async function listBorrowers(ownerId, query) {
-  const rows = await borrowerRepository.list(ownerId, query);
+  const idsByNumber = query.search ? await loanRepository.borrowerIdsByNumber(ownerId, query.search) : [];
+  const rows = await borrowerRepository.list(ownerId, { ...query, idsByNumber });
   const hasMore = rows.length > query.limit;
   const page = hasMore ? rows.slice(0, query.limit) : rows;
   const ids = page.map((b) => b._id);
@@ -155,8 +156,15 @@ async function listBorrowers(ownerId, query) {
       pastLoans: counts.get(b._id.toString()) ?? 0,
     }));
   } else {
-    const summaries = await loanService.summarizeByBorrower(ownerId, ids);
-    items = page.map((b) => toBorrowerResponse(b, summaries.get(b._id.toString())));
+    const [summaries, numbers] = await Promise.all([
+      loanService.summarizeByBorrower(ownerId, ids),
+      loanRepository.numbersForBorrowers(ownerId, ids),
+    ]);
+    items = page.map((b) => ({
+      ...toBorrowerResponse(b, summaries.get(b._id.toString())),
+      // Vehicle / chassis numbers of their loans, so the app can search the list by them.
+      vehicleNumbers: numbers.get(b._id.toString()) ?? [],
+    }));
   }
 
   return { items, nextCursor: hasMore ? page[page.length - 1]._id.toString() : null };

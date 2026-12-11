@@ -1,5 +1,6 @@
 import '../../../core/theme/app_theme.dart';
 import '../../loans/presentation/widgets/loan_form_widgets.dart' show inr;
+import '../../loans/data/models/loan_asset.dart';
 import '../data/models/kamai_models.dart';
 import '../data/models/par_models.dart';
 import '../data/models/statement_models.dart';
@@ -127,6 +128,20 @@ MoneyCell _money(Object? v) => MoneyCell(((v as num?) ?? 0).toDouble());
 NumberCell _int(Object? v) => NumberCell(((v as num?) ?? 0).toInt());
 TextCell _text(Object? v) => TextCell(v == null ? '' : '$v');
 
+/// "E-rickshaw · UP 32 AB 1234" / "E-rickshaw · No. pending" / "" (older loans), from a
+/// report row's purpose, purposeOther and vehicleNumber (owner, 11 Dec 2026).
+String forText(Map<String, dynamic> r) {
+  final p = LoanPurpose.fromJson(r['purpose']);
+  final other = (r['purposeOther'] as String?) ?? '';
+  final vehicle = (r['vehicleNumber'] as String?) ?? '';
+  return [
+    if (p != null) p == LoanPurpose.other && other.isNotEmpty ? other : p.label,
+    if (vehicle.isNotEmpty) vehicle else if (p?.vehicle ?? false) 'No. pending',
+  ].join(' · ');
+}
+
+ReportCell _forCell(Map<String, dynamic> r) => TextCell(forText(r));
+
 String kindLabel(Object? k) => switch (k) {
   'emi' => 'EMI',
   'one_time' => 'One-time',
@@ -178,8 +193,9 @@ ReportTables _expected(String title, String period, ReportStatement s) {
   return ReportTables(
     title: title,
     period: period,
+    landscape: true,
     summary: [
-      ('Kishte', NumberCell(s.rows.length)),
+      ('EMIs', NumberCell(s.rows.length)),
       ('Due', _money(t['due'])),
       ('Paid', _money(t['paid'])),
       ('Still to collect', _money(t['left'])),
@@ -191,8 +207,9 @@ ReportTables _expected(String title, String period, ReportStatement s) {
           'Borrower',
           'Mobile',
           'Loan',
+          'For',
           'Type',
-          'Kisht',
+          'EMI',
           'Due',
           'Paid',
           'Left',
@@ -204,6 +221,7 @@ ReportTables _expected(String title, String period, ReportStatement s) {
               _text(r['borrower']),
               _text(r['mobile']),
               _text(r['loanNumber']),
+              _forCell(r),
               TextCell(kindLabel(r['kind'])),
               r['kishtNo'] == null
                   ? const TextCell('Byaj')
@@ -220,6 +238,7 @@ ReportTables _expected(String title, String period, ReportStatement s) {
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),
+          const TextCell(''), // For
           _money(t['due']),
           _money(t['paid']),
           _money(t['left']),
@@ -259,6 +278,7 @@ ReportTables _collection(String title, String period, ReportStatement s) {
           'Borrower',
           'Mobile',
           'Loan',
+          'For',
           'Mode',
           'Received',
           'Principal',
@@ -274,6 +294,7 @@ ReportTables _collection(String title, String period, ReportStatement s) {
               _text(r['borrower']),
               _text(r['mobile']),
               _text(r['loanNumber']),
+              _forCell(r),
               TextCell(modeLabel(r['mode'])),
               _money(r['amount']),
               _money(r['principal']),
@@ -285,6 +306,7 @@ ReportTables _collection(String title, String period, ReportStatement s) {
         ],
         total: [
           const TextCell('Total'),
+          const TextCell(''),
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),
@@ -327,6 +349,7 @@ ReportTables _lent(String title, String period, ReportStatement s) {
           'Borrower',
           'Mobile',
           'Loan',
+          'For',
           'Type',
           'Status',
           'Amount',
@@ -341,6 +364,7 @@ ReportTables _lent(String title, String period, ReportStatement s) {
               _text(r['borrower']),
               _text(r['mobile']),
               _text(r['loanNumber']),
+              _forCell(r),
               TextCell(kindLabel(r['kind'])),
               TextCell(r['status'] == 'closed' ? 'Closed' : 'Open'),
               _money(r['principal']),
@@ -351,6 +375,7 @@ ReportTables _lent(String title, String period, ReportStatement s) {
         ],
         total: [
           const TextCell('Total'),
+          const TextCell(''),
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),
@@ -371,6 +396,7 @@ ReportTables _overdue(String title, String period, ReportStatement s) {
   return ReportTables(
     title: title,
     period: period,
+    landscape: true,
     summary: [
       ('Late loans', _int(t['count'])),
       ('Late amount', _money(t['overdue'])),
@@ -382,10 +408,11 @@ ReportTables _overdue(String title, String period, ReportStatement s) {
           'Borrower',
           'Mobile',
           'Loan',
+          'For',
           'Type',
           'Late since',
           'Days late',
-          'Kishte late',
+          'EMIs late',
           'Late amount',
           'Balance',
         ],
@@ -395,6 +422,7 @@ ReportTables _overdue(String title, String period, ReportStatement s) {
               _text(r['borrower']),
               _text(r['mobile']),
               _text(r['loanNumber']),
+              _forCell(r),
               TextCell(kindLabel(r['kind'])),
               _date(r['lateSince']),
               _int(r['days']),
@@ -405,6 +433,7 @@ ReportTables _overdue(String title, String period, ReportStatement s) {
         ],
         total: [
           const TextCell('Total'),
+          const TextCell(''),
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),
@@ -543,6 +572,7 @@ ReportTables _perCustomer(String title, String period, ReportStatement s) {
       _text(r['borrower']),
       _text(r['mobile']),
       _text(r['loanNumber']),
+      _forCell(r),
       TextCell(r['status'] == 'closed' ? 'Closed' : 'Open'),
       _money(r['total']),
       _money(r['paid']),
@@ -561,6 +591,7 @@ ReportTables _perCustomer(String title, String period, ReportStatement s) {
           TextCell('Subtotal · ${c['borrower']}'),
           const TextCell(''),
           TextCell('${c['loans']} loans'),
+          const TextCell(''),
           const TextCell(''),
           _money(c['total']),
           _money(c['paid']),
@@ -584,13 +615,14 @@ ReportTables _perCustomer(String title, String period, ReportStatement s) {
     ],
     note: s.type == ReportType.interest
         ? 'Total = interest of the loan as scheduled (byaj: counted up to today). Waived = interest let go when settling early.'
-        : 'Penalty is kept apart from the kishte. Total = automatic late penalty + penalty added by hand.',
+        : 'Penalty is kept apart from the EMIs. Total = automatic late penalty + penalty added by hand.',
     sections: [
       ReportSection(
         headers: [
           'Customer',
           'Mobile',
           'Loan',
+          'For',
           'Status',
           'Total',
           'Paid',
@@ -601,6 +633,7 @@ ReportTables _perCustomer(String title, String period, ReportStatement s) {
         strongRows: strong,
         total: [
           const TextCell('Total'),
+          const TextCell(''),
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),

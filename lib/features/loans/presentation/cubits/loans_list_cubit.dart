@@ -19,7 +19,15 @@ class LoansListState extends Equatable {
     this.search = '',
     this.counts = const {},
     this.errorMessage,
+    this.numberPending = false,
+    this.pendingCount = 0,
   });
+
+  /// Showing only open vehicle loans still waiting for their vehicle number.
+  final bool numberPending;
+
+  /// How many such loans there are (for the tab and Home).
+  final int pendingCount;
 
   final LoansListStatus status;
   final LoanStatus tab;
@@ -42,7 +50,11 @@ class LoansListState extends Equatable {
     String? search,
     Map<LoanStatus, int>? counts,
     String? errorMessage,
+    bool? numberPending,
+    int? pendingCount,
   }) => LoansListState(
+    numberPending: numberPending ?? this.numberPending,
+    pendingCount: pendingCount ?? this.pendingCount,
     status: status ?? this.status,
     tab: tab ?? this.tab,
     items: items ?? this.items,
@@ -63,6 +75,8 @@ class LoansListState extends Equatable {
     search,
     counts,
     errorMessage,
+    numberPending,
+    pendingCount,
   ];
 }
 
@@ -88,8 +102,13 @@ class LoansListCubit extends Cubit<LoansListState> {
     );
     try {
       final results = await Future.wait([
-        _repository.listLoans(status: state.tab, search: state.search),
+        _repository.listLoans(
+          status: state.tab,
+          search: state.search,
+          numberPending: state.numberPending,
+        ),
         _repository.loanCounts(),
+        _pendingCount(),
       ]);
       if (isClosed || seq != _seq) return; // a newer search / tab won
       final page = results[0] as LoanPage;
@@ -100,6 +119,7 @@ class LoansListCubit extends Cubit<LoansListState> {
           nextCursor: page.nextCursor,
           clearCursor: page.nextCursor == null,
           counts: results[1] as Map<LoanStatus, int>,
+          pendingCount: results[2] as int,
         ),
       );
     } catch (e) {
@@ -123,8 +143,13 @@ class LoansListCubit extends Cubit<LoansListState> {
     final seq = ++_seq;
     try {
       final results = await Future.wait([
-        _repository.listLoans(status: state.tab, search: state.search),
+        _repository.listLoans(
+          status: state.tab,
+          search: state.search,
+          numberPending: state.numberPending,
+        ),
         _repository.loanCounts(),
+        _pendingCount(),
       ]);
       if (isClosed || seq != _seq) return;
       final page = results[0] as LoanPage;
@@ -134,6 +159,7 @@ class LoansListCubit extends Cubit<LoansListState> {
           nextCursor: page.nextCursor,
           clearCursor: page.nextCursor == null,
           counts: results[1] as Map<LoanStatus, int>,
+          pendingCount: results[2] as int,
         ),
       );
     } catch (_) {
@@ -155,6 +181,7 @@ class LoansListCubit extends Cubit<LoansListState> {
         status: state.tab,
         search: state.search,
         cursor: cursor,
+        numberPending: state.numberPending,
       );
       if (isClosed || seq != _seq) return;
       emit(
@@ -171,16 +198,41 @@ class LoansListCubit extends Cubit<LoansListState> {
   }
 
   void selectTab(LoanStatus tab) {
-    if (tab == state.tab) return;
+    if (tab == state.tab && !state.numberPending) return;
     emit(
       state.copyWith(
         tab: tab,
+        numberPending: false,
         items: const [],
         clearCursor: true,
         status: LoansListStatus.loading,
       ),
     );
     load();
+  }
+
+  /// Only open vehicle loans still waiting for their vehicle number.
+  void selectNumberPending() {
+    if (state.numberPending) return;
+    emit(
+      state.copyWith(
+        tab: LoanStatus.active,
+        numberPending: true,
+        items: const [],
+        clearCursor: true,
+        status: LoansListStatus.loading,
+      ),
+    );
+    load();
+  }
+
+  /// A failed count never breaks the list.
+  Future<int> _pendingCount() async {
+    try {
+      return await _repository.numberPendingCount();
+    } catch (_) {
+      return state.pendingCount;
+    }
   }
 
   /// Search after a short pause in typing.
@@ -193,7 +245,7 @@ class LoansListCubit extends Cubit<LoansListState> {
 
   /// A loan was just saved: show it at the top without a reload.
   void added(LoanPreview loan) {
-    if (state.tab != LoanStatus.active || state.search.isNotEmpty) {
+    if (state.tab != LoanStatus.active || state.search.isNotEmpty || state.numberPending || loan.numberPending) {
       load();
       return;
     }

@@ -58,12 +58,13 @@ const borrowerRepository = {
   },
 
   /** Newest first. Returns limit + 1 rows so the caller knows if there is a next page. */
-  list(ownerId, { search, limit, cursor, status = 'active' }) {
+  /** `idsByNumber`: borrowers whose loans' vehicle / chassis number matches the search. */
+  list(ownerId, { search, limit, cursor, status = 'active', idsByNumber = [] }) {
     const filter = { ownerId, ...(status === 'deleted' ? DELETED : LIVE) };
     if (cursor) filter._id = { $lt: cursor };
     if (search) {
       const pattern = new RegExp(escapeRegex(search), 'i');
-      filter.$or = [{ name: pattern }, { mobile: pattern }, { 'address.city': pattern }];
+      filter.$or = [{ name: pattern }, { mobile: pattern }, { 'address.city': pattern }, { _id: { $in: idsByNumber } }];
     }
     return Borrower.find(filter)
       .sort({ _id: -1 })

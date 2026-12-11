@@ -14,7 +14,8 @@ import '../../features/borrowers/presentation/pages/borrower_profile_page.dart';
 import '../../features/borrowers/presentation/pages/deleted_borrowers_page.dart';
 import '../../features/collections/data/models/collection_models.dart';
 import '../../features/collections/domain/collections_repository.dart';
-import '../../features/collections/presentation/cubits/collections_cubit.dart';
+import '../../features/collections/presentation/cubits/dues_cubit.dart';
+import '../../features/collections/data/models/dues_models.dart';
 import '../../features/collections/presentation/pages/collections_page.dart';
 import '../../features/dashboard/domain/dashboard_repository.dart';
 import '../../features/dashboard/presentation/cubits/dashboard_cubit.dart';
@@ -114,10 +115,17 @@ class AppRoutes {
               ..load(),
         child: const LoanDetailsPage(),
       ),
+      // Home tiles: Collect Payment → today; Overdue → every late kisht;
+      // Due This Week → the next 7 days (client requirement #2: by date).
       collections => BlocProvider(
-        create: (c) => CollectionsCubit(
+        create: (c) => DuesCubit(
           c.read<CollectionsRepository>(),
-          view: args as CollectionView? ?? CollectionView.today,
+          mode: args == CollectionView.overdue ? DuesMode.overdue : DuesMode.collect,
+          preset: switch (args) {
+            CollectionView.overdue => DuesPreset.allLate,
+            CollectionView.upcoming => DuesPreset.nextWeek,
+            _ => DuesPreset.today,
+          },
         )..load(),
         child: const CollectionsPage(),
       ),

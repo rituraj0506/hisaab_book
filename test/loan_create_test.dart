@@ -97,6 +97,31 @@ class FakeLoansRepository implements LoansRepository {
   @override
   Future<String> nextLoanNumber() async => 'Loan-1';
 
+  /// Asset edits sent (loan id, changes); [afterAsset] is what the server sends back.
+  final assetEdits = <(String, Map<String, dynamic>)>[];
+  LoanPreview Function(String id, Map<String, dynamic> changes)? afterAsset;
+  Object? failAssetWith;
+
+  @override
+  Future<LoanPreview> updateAsset(String id, Map<String, dynamic> changes) async {
+    assetEdits.add((id, changes));
+    if (failAssetWith != null) {
+      final e = failAssetWith!;
+      failAssetWith = null;
+      throw e;
+    }
+    final next = afterAsset?.call(id, changes) ?? saved.firstWhere((l) => l.id == id);
+    final i = saved.indexWhere((l) => l.id == id);
+    if (i >= 0) saved[i] = next;
+    return next;
+  }
+
+  @override
+  Future<int> numberPendingCount() async => saved.where((l) => l.numberPending).length;
+
+  /// The numberPending flag of each list call.
+  final pendingAsked = <bool>[];
+
   /// Saved loans for the list / details screens.
   final saved = <LoanPreview>[];
   final listCalls = <({LoanStatus? status, String? borrowerId, String? search, String? cursor})>[];
@@ -110,17 +135,21 @@ class FakeLoansRepository implements LoansRepository {
     String? search,
     String? cursor,
     int limit = 20,
+    bool numberPending = false,
   }) async {
     listCalls.add((status: status, borrowerId: borrowerId, search: search, cursor: cursor));
+    pendingAsked.add(numberPending);
     if (failListWith != null) throw failListWith!;
     final q = (search ?? '').toLowerCase();
     final all = saved
         .where((l) => status == null || l.status == status)
         .where((l) => borrowerId == null || l.borrowerId == borrowerId)
+        .where((l) => !numberPending || l.numberPending)
         .where((l) =>
             q.isEmpty ||
             (l.borrowerName ?? '').toLowerCase().contains(q) ||
-            (l.loanNumber ?? '').toLowerCase().contains(q))
+            (l.loanNumber ?? '').toLowerCase().contains(q) ||
+            l.matchesNumber(q))
         .toList();
     final start = cursor == null ? 0 : int.parse(cursor);
     final end = (start + pageSize).clamp(0, all.length);
@@ -239,7 +268,7 @@ void main() {
       expect(draftA().missing, isNull);
       expect(draftA().copyWith(principal: null).missing, 'Enter the loan amount');
       expect(draftA().copyWith(ratePercent: null).missing, 'Enter the interest rate');
-      expect(draftA().copyWith(count: null).missing, 'Enter the number of kishte');
+      expect(draftA().copyWith(count: null).missing, 'Enter the number of EMIs');
       expect(
         draftA().copyWith(frequency: Frequency.daily, weekdays: <int>{}).missing,
         'Choose at least one collection day',
@@ -565,9 +594,9 @@ void main() {
       await tapButton(tester, 'Next');
 
       // Step 4: Repayment — 12 monthly kishte
-      await tester.enterText(field('Number of kishte'), '12');
+      await tester.enterText(field('Number of EMIs'), '12');
       await tester.pumpAndSettle(const Duration(milliseconds: 400));
-      expect(find.text('Kisht ₹9,833.33 × 12'), findsOneWidget);
+      expect(find.text('EMI ₹9,833.33 × 12'), findsOneWidget);
       await tapButton(tester, 'Review loan');
 
       // Review
@@ -591,7 +620,7 @@ void main() {
     testWidgets('loan type: only EMI and One-time (no Byaj)', (tester) async {
       await pumpForm(tester);
       expect(find.text('Loan type'), findsOneWidget);
-      expect(find.text('EMI (kishte)'), findsOneWidget);
+      expect(find.text('EMI'), findsOneWidget);
       expect(find.text('One-time'), findsOneWidget);
       expect(find.text('Byaj'), findsNothing);
       expect(find.textContaining('Byaj every month'), findsNothing);
@@ -599,9 +628,9 @@ void main() {
       await tester.tap(find.text('One-time'));
       await tester.pumpAndSettle();
       expect(find.text('Paid back all at once on one date.'), findsOneWidget);
-      await tester.tap(find.text('EMI (kishte)'));
+      await tester.tap(find.text('EMI'));
       await tester.pumpAndSettle();
-      expect(find.text('Paid back in kishte: daily, weekly or monthly.'), findsOneWidget);
+      expect(find.text('Paid back in EMIs: daily, weekly or monthly.'), findsOneWidget);
     });
 
     testWidgets('interest is always Flat: no Reducing / bank style choice', (tester) async {
@@ -611,7 +640,7 @@ void main() {
       expect(find.text('Interest type'), findsNothing);
       expect(find.textContaining('Reducing'), findsNothing);
       expect(find.textContaining('bank style'), findsNothing);
-      expect(find.text('Flat interest: on the full loan amount, same in every kisht.'), findsOneWidget);
+      expect(find.text('Flat interest: on the full loan amount, same in every EMI.'), findsOneWidget);
     });
 
     testWidgets('every loan sent to the server is flat, EMI and One-time alike', (tester) async {
@@ -622,7 +651,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapButton(tester, 'Next');
       await tapButton(tester, 'Next');
-      await tester.enterText(field('Number of kishte'), '10');
+      await tester.enterText(field('Number of EMIs'), '10');
       await tester.pumpAndSettle(const Duration(milliseconds: 400));
       expect(repo.previews, isNotEmpty);
       for (final d in repo.previews) {

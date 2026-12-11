@@ -29,7 +29,7 @@ LoanPreview lateWithPenalty({double waived = 0, double added = 0}) {
 }
 
 void main() {
-  test('kisht penalty fields and what is left', () {
+  test('EMI penalty fields and what is left', () {
     final k = lateWithPenalty(waived: 200, added: 100).installments.first;
     expect([k.penalty, k.penaltyAuto, k.penaltyAdded, k.penaltyWaived], [600, 500, 100, 200]);
     expect(k.penaltyLeft, 400);
@@ -50,7 +50,7 @@ void main() {
     expect(e.kishtNo, 1);
   });
 
-  test('adjustPenalty sends action, amount, kisht and reason', () async {
+  test('adjustPenalty sends action, amount, EMI and reason', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final adapter = FakeAdapter((o) => (200, {'success': true, 'data': {'loan': savedJson()}}));
     final dio = Dio(BaseOptions(baseUrl: 'http://test/api/v1'))..httpClientAdapter = adapter;
@@ -82,14 +82,14 @@ void main() {
       return payments;
     }
 
-    testWidgets('kisht sheet shows the late penalty; waive all of it with a reason', (tester) async {
+    testWidgets('EMI sheet shows the late penalty; waive all of it with a reason', (tester) async {
       final payments = await openKisht1(tester);
       expect(find.text('Penalty (late)'), findsOneWidget);
       expect(find.text('₹500'), findsWidgets);
 
       await tester.tap(find.text('Waive penalty'));
       await tester.pumpAndSettle();
-      expect(find.text('Waive penalty · kisht 1'), findsOneWidget);
+      expect(find.text('Waive penalty · EMI 1'), findsOneWidget);
       expect(find.widgetWithText(TextField, '500'), findsOneWidget); // all of it, filled in
       final save = find.widgetWithText(FilledButton, 'Waive penalty');
       expect(tester.widget<FilledButton>(save).onPressed, isNull); // reason needed
@@ -100,7 +100,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(payments.penalties.single, (action: PenaltyAction.waive, amount: 500.0, kishtNo: 1, reason: 'Paid next day'));
-      expect(find.text('Kisht 1 of 12'), findsNothing); // sheet closed
+      expect(find.text('EMI 1 of 12'), findsNothing); // sheet closed
       expect(find.text('Penalty waived'), findsOneWidget); // in history
       expect(find.text('Reason: Paid next day'), findsOneWidget);
     });
@@ -115,7 +115,7 @@ void main() {
       expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Waive penalty')).onPressed, isNull);
     });
 
-    testWidgets('add penalty on a kisht', (tester) async {
+    testWidgets('add penalty on an EMI', (tester) async {
       final payments = await openKisht1(tester);
       await tester.tap(find.text('Add penalty'));
       await tester.pumpAndSettle();

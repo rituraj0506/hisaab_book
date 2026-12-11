@@ -44,6 +44,7 @@ async function getDashboard(ownerId) {
     }),
     Loan.find({ ownerId }).sort({ _id: -1 }).limit(RECENT_LOANS).populate('borrowerId', 'name mobile').lean(),
   ]);
+  const numberPending = rows.filter((r) => r.loan.numberPending).length;
 
   return {
     asOf: today,
@@ -61,6 +62,8 @@ async function getDashboard(ownerId) {
     collectedToday,
     collectedThisMonth,
     givenThisMonth,
+    // Open vehicle loans still waiting for their vehicle number.
+    numberPending,
     recentLoans: recent.map((l) =>
       toLoanResponse(l, new Date(`${today}T00:00:00Z`), { withInstallments: false })),
   };

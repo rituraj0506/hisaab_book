@@ -10,6 +10,7 @@ const Loan = require('../loans/loan.model');
 const Transaction = require('../transactions/transaction.model');
 const { LOAN_STATUS } = require('../../constants/loan_status');
 const { effectiveKishte, byajTerms } = require('../loans/loan.penalty');
+const { cleanNumber } = require('../loans/loan.asset');
 const { todayInIndia } = require('../loans/loan.validation');
 const {
   toLoanResponse,
@@ -148,7 +149,11 @@ function matches(row, search) {
   if (!search) return true;
   const q = search.toLowerCase();
   const b = row.loan.borrower ?? {};
-  return [b.name, b.mobile, row.loan.loanNumber].some((v) => v && v.toLowerCase().includes(q));
+  if ([b.name, b.mobile, row.loan.loanNumber].some((v) => v && v.toLowerCase().includes(q))) return true;
+  // Vehicle / chassis number, any spacing or case ("up 32-ab" finds "UP 32 AB 1234").
+  const key = cleanNumber(search);
+  const a = row.loan.asset ?? {};
+  return key.length >= 2 && [a.vehicleNumber, a.chassisNumber].some((v) => v && cleanNumber(v).includes(key));
 }
 
 function toItem(row) {

@@ -19,6 +19,7 @@ import '../cubits/loan_details_cubit.dart';
 import '../widgets/kisht_sheet.dart';
 import '../widgets/loan_card.dart';
 import '../widgets/loan_form_widgets.dart';
+import '../widgets/loan_purpose_card.dart';
 
 /// One loan: what is due, what is late, every kisht and the loan terms.
 class LoanDetailsPage extends StatelessWidget {
@@ -81,6 +82,11 @@ class LoanDetailsPage extends StatelessWidget {
                           InfoNote.warning(text: state.errorMessage!),
                         StandingChip(standing: LoanStanding.of(l)),
                         const SizedBox(height: 14),
+                        // What the loan is for + vehicle number (may come later).
+                        if (state.loaded || l.purpose != null || l.asset != null) ...[
+                          LoanPurposeCard(loan: l, onChanged: cubit.replaced),
+                          const SizedBox(height: 14),
+                        ],
                         if (l.kind == LoanKind.byaj)
                           _ByajCard(loan: l)
                         else if (!state.loaded)
@@ -108,8 +114,9 @@ class LoanDetailsPage extends StatelessWidget {
                         const InfoNote(
                           icon: Icons.lock_outline_rounded,
                           text:
-                              'A saved loan cannot be edited or deleted. A wrong payment can '
-                              'be undone from History (latest one, within 7 days).',
+                              'A saved loan\'s amounts cannot be edited or deleted. A wrong payment can '
+                              'be undone from History (latest one, within 7 days). Purpose and '
+                              'vehicle numbers can be changed above.',
                         ),
                       ],
                     ),
@@ -251,6 +258,17 @@ class _Header extends StatelessWidget {
                         color: AppColors.onNavyMuted,
                       ),
                     ),
+                    if (l.purposeLine != null)
+                      Text(
+                        l.purposeLine!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -275,7 +293,7 @@ class _Header extends StatelessWidget {
                           color: AppColors.primary,
                         ),
                         title: Text('Share statement'),
-                        subtitle: Text('Paid, left, kishte, interest, penalty'),
+                        subtitle: Text('Paid, left, EMIs, interest, penalty'),
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
@@ -346,8 +364,8 @@ class _Header extends StatelessWidget {
                     children: [
                       _HeaderPill(
                         text: l.onlyPenaltyLeft
-                            ? 'Kishte all paid'
-                            : '${l.kind == LoanKind.byaj ? 'Loan' : 'Kishte'} ${inr(l.kishteLeft + l.pendingCharges)}',
+                            ? '${emiWord(l, plural: true)} all paid'
+                            : '${l.kind == LoanKind.byaj ? 'Loan' : emiWord(l, plural: true)} ${inr(l.kishteLeft + l.pendingCharges)}',
                         color: Colors.white,
                       ),
                       _HeaderPill(
@@ -370,7 +388,7 @@ class _Header extends StatelessWidget {
                 if (l.kind != LoanKind.byaj && l.installmentCount > 0) ...[
                   const SizedBox(height: 6),
                   Text(
-                    '${inr(l.paidTotal)} paid · ${l.paidCount} of ${l.installmentCount} kishte',
+                    '${inr(l.paidTotal)} paid · ${l.paidCount} of ${l.installmentCount} ${emiWord(l, plural: true)}',
                     style: const TextStyle(
                       fontSize: 12.5,
                       color: AppColors.onNavyMuted,
@@ -454,7 +472,7 @@ class _KishtStripState extends State<_KishtStrip> {
           final (fg, bg) = kishtColors(k.status);
           return Semantics(
             button: true,
-            label: 'Kisht ${k.no}, ${AppTheme.date(k.dueOn)}, ${k.status.name}',
+            label: 'EMI ${k.no}, ${AppTheme.date(k.dueOn)}, ${k.status.name}',
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => openKisht(context, loan, k),
@@ -564,7 +582,7 @@ class _KishteListState extends State<_KishteList> {
     final kishte = widget.loan.installments;
     final shown = _all ? kishte : kishte.take(_shownAtFirst);
     return _Card(
-      title: 'KISHTE (${kishte.length})',
+      title: '${emiWord(widget.loan, plural: true)} (${kishte.length})',
       children: [
         for (final k in shown)
           InkWell(
@@ -615,7 +633,7 @@ class _KishteListState extends State<_KishteList> {
           TextButton(
             onPressed: () => setState(() => _all = !_all),
             child: Text(
-              _all ? 'Show less' : 'Show all ${kishte.length} kishte',
+              _all ? 'Show less' : 'Show all ${kishte.length} EMIs',
             ),
           ),
       ],
@@ -740,11 +758,11 @@ class _TermsCard extends StatelessWidget {
           ),
           if (l.installmentCount > 1)
             AmountLine(
-              label: 'Kisht',
+              label: 'EMI',
               value: '${inr(l.installmentAmount)} × ${l.installmentCount}',
             ),
           if (l.lastDueOn != null)
-            AmountLine(label: 'Last kisht', value: AppTheme.date(l.lastDueOn!)),
+            AmountLine(label: 'Last ${emiWord(l)}', value: AppTheme.date(l.lastDueOn!)),
         ],
         for (final c in l.charges)
           AmountLine(

@@ -6,6 +6,12 @@ import '../../data/models/loan_draft.dart';
 import '../../data/models/loan_preview.dart';
 import 'loan_form_widgets.dart';
 
+/// "EMI" ("EMIs") on EMI loans, "Payment" ("Payments") on one-time loans —
+/// the word for one scheduled payment (owner, 11 Dec 2026: no "kisht" in the app).
+String emiWord(LoanPreview l, {bool plural = false}) => l.kind == LoanKind.oneTime
+    ? (plural ? 'Payments' : 'Payment')
+    : (plural ? 'EMIs' : 'EMI');
+
 /// "EMI · monthly", "One-time", "Byaj".
 String loanKindLabel(LoanPreview l) => switch (l.kind) {
   LoanKind.emi => switch (l.frequency) {
@@ -60,7 +66,7 @@ class LoanStanding {
     if (l.isOverdue) {
       final what = l.kind == LoanKind.byaj
           ? '${l.overdueCount} ${l.overdueCount == 1 ? 'month' : 'months'} byaj late'
-          : '${l.overdueCount} ${l.overdueCount == 1 ? 'kisht' : 'kishte'} late';
+          : '${l.overdueCount} ${emiWord(l, plural: l.overdueCount != 1)} late';
       return LoanStanding(
         '$what · ${inr(l.overdueAmount)} · ${l.daysOverdue} ${l.daysOverdue == 1 ? 'day' : 'days'}',
         AppColors.danger,
@@ -175,6 +181,22 @@ class LoanCard extends StatelessWidget {
                             color: AppColors.textMuted,
                           ),
                         ),
+                        // "E-rickshaw · UP 32 AB 1234" or "E-rickshaw · Number pending · 38 days".
+                        if (l.purposeLine != null)
+                          Text(
+                            l.numberPending
+                                ? [?l.purposeLabel, l.numberPendingText].join(' · ')
+                                : l.purposeLine!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: l.numberPending
+                                  ? AppColors.byaj
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
                       ],
                     ),
                   ),

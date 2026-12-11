@@ -18,6 +18,16 @@ const { byajOwedPaise, formatDate, kishtDuePaise, toLoanResponse } = require('..
 const { LOAN_KIND, byajDueDates, byajAccruedPaise } = require('../loans/engine');
 const { openLoanRows } = require('../collections/collection.service');
 
+/**
+ * What a loan was for and its vehicle number, for report rows (owner, 11 Dec 2026). Works on a
+ * saved loan or a loan answer; older loans give nulls.
+ */
+const assetCols = (loan) => ({
+  purpose: loan?.purpose ?? null,
+  purposeOther: loan?.purposeOther ?? null,
+  vehicleNumber: loan?.asset?.vehicleNumber ?? null,
+});
+
 const TYPE = Object.freeze({
   EXPECTED: 'expected',
   COLLECTION: 'collection',
@@ -53,6 +63,7 @@ async function expectedRows(ownerId, from, to, today) {
       borrower: borrowerName(loan),
       mobile: borrowerMobile(loan),
       kind: kindOf(loan),
+      ...assetCols(loan),
     };
     if (base.kind === LOAN_KIND.BYAJ) {
       const terms = byajTerms(loan);
@@ -93,7 +104,7 @@ async function collectionRows(ownerId, from, to) {
   })
     .sort({ date: 1, _id: 1 })
     .populate('borrowerId', 'name mobile')
-    .populate('loanId', 'loanNumber kind')
+    .populate('loanId', 'loanNumber kind purpose purposeOther asset')
     .lean();
   const rows = payments.map((p) => {
     const a = p.allocation ?? {};
@@ -102,6 +113,7 @@ async function collectionRows(ownerId, from, to) {
       loanNumber: p.loanId?.loanNumber ?? '',
       borrower: p.borrowerId?.name ?? '',
       mobile: p.borrowerId?.mobile ?? '',
+      ...assetCols(p.loanId),
       mode: p.mode ?? 'cash',
       amount: toRupees(p.amountPaise),
       principal: toRupees(a.principalPaise ?? 0),
@@ -138,6 +150,7 @@ async function lentRows(ownerId, from, to) {
       mobile: borrowerMobile(l),
       kind: kindOf(l),
       status: l.status,
+      ...assetCols(l),
       principal: toRupees(l.principalPaise),
       charges: toRupees(Math.max(0, l.principalPaise - payout - upfront)),
       upfrontInterest: toRupees(upfront),
@@ -159,6 +172,7 @@ async function overdueRows(ownerId, today) {
       borrower: r.loan.borrower?.name ?? '',
       mobile: r.loan.borrower?.mobile ?? '',
       kind: r.loan.kind,
+      ...assetCols(r.loan),
       lateSince: r.loan.daysOverdue ? formatDate(new Date(ymdDate(today).getTime() - r.loan.daysOverdue * 86400000)) : null,
       days: r.loan.daysOverdue,
       lateCount: r.overdue.count,
@@ -195,6 +209,7 @@ async function perCustomerRows(ownerId, today, which, scope) {
       loanNumber: loan.loanNumber ?? '',
       kind: kindOf(loan),
       status: loan.status,
+      ...assetCols(loan),
       givenOn: formatDate(loan.startDate),
       total: amounts.total,
       paid: amounts.paid,

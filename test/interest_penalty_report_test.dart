@@ -69,6 +69,7 @@ void main() {
         'Customer',
         'Mobile',
         'Loan',
+        'For',
         'Status',
         'Total',
         'Paid',
@@ -79,10 +80,10 @@ void main() {
       expect(first, ['Amit', 'Amit', 'Subtotal · Amit', 'Sandeep']);
       expect(s.strongRows, {2});
       expect(cellText(s.rows[2][2]), '2 loans');
-      expect(cellText(s.rows[2][4]), cellText(const MoneyCell(27000)));
-      expect(cellText(s.rows[2][7]), cellText(const MoneyCell(24000)));
+      expect(cellText(s.rows[2][5]), cellText(const MoneyCell(27000)));
+      expect(cellText(s.rows[2][8]), cellText(const MoneyCell(24000)));
       expect(cellText(s.total!.first), 'Total');
-      expect(cellText(s.total![7]), cellText(const MoneyCell(24000)));
+      expect(cellText(s.total![8]), cellText(const MoneyCell(24000)));
       final labels = [for (final (l, _) in t.summary) l];
       expect(labels, contains('Interest left'));
     });
@@ -92,7 +93,7 @@ void main() {
       expect(t.title, 'Penalty (by customer)');
       expect(t.period, startsWith('All loans (closed too)'));
       expect([for (final (l, _) in t.summary) l], contains('Penalty left'));
-      expect(t.note, contains('apart from the kishte'));
+      expect(t.note, contains('apart from the EMIs'));
     });
   });
 
@@ -130,11 +131,11 @@ void main() {
       final amit = rowOf(c, 'Amit');
       final sub = rowOf(c, 'Subtotal · Amit');
       final total = rowOf(c, 'Total');
-      expect(c['E$amit']!.style, '5'); // normal money
-      expect(c['E$sub']!.style, '10'); // bold money
-      expect(c['E$sub']!.value, '27000');
-      expect(c['H$total']!.value, '24000');
-      expect(c['H$total']!.style, '10');
+      expect(c['F$amit']!.style, '5'); // normal money
+      expect(c['F$sub']!.style, '10'); // bold money
+      expect(c['F$sub']!.value, '27000');
+      expect(c['I$total']!.value, '24000');
+      expect(c['I$total']!.style, '10');
       // Mobile stays text.
       expect(c['B$amit']!.type, 'inlineStr');
     });

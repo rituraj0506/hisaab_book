@@ -19,6 +19,7 @@ import '../widgets/feature_grid.dart';
 import '../widgets/home_header.dart';
 import '../widgets/recent_loan_tile.dart';
 import '../widgets/summary_banner.dart';
+import '../../../loans/presentation/cubits/loans_list_cubit.dart';
 
 /// Home tab: navy header, loan book banner, feature grid, today's collections,
 /// this month, latest loans. Every number comes from `GET /dashboard`.
@@ -187,6 +188,16 @@ class DashboardPage extends StatelessWidget {
                           summary: summary,
                           onOpen: (v) => _collections(context, v),
                         ),
+                        if (summary.numberPending > 0) ...[
+                          const SizedBox(height: 12),
+                          _NumberPendingBanner(
+                            count: summary.numberPending,
+                            onTap: () {
+                              context.read<LoansListCubit>().selectNumberPending();
+                              onSwitchTab(2); // Loans
+                            },
+                          ),
+                        ],
                         const SizedBox(height: 22),
                         const _SectionTitle('This month'),
                         _MonthStats(summary: summary),
@@ -557,6 +568,49 @@ class _RecentLoans extends StatelessWidget {
             RecentLoanTile(loan: loans[i], onTap: () => onOpen(loans[i])),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// "3 vehicle numbers pending": vehicle loans whose number has not come yet
+/// (it often comes 1–2 months after the loan). Opens the Loans tab filtered.
+class _NumberPendingBanner extends StatelessWidget {
+  const _NumberPendingBanner({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.byajSoft,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          child: Row(
+            children: [
+              const Icon(Icons.pending_actions_rounded, color: AppColors.byaj),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  count == 1
+                      ? '1 vehicle number pending'
+                      : '$count vehicle numbers pending',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.byaj,
+                  ),
+                ),
+              ),
+              const Text('Add', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.byaj)),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.byaj),
+            ],
+          ),
+        ),
       ),
     );
   }

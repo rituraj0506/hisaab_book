@@ -23,7 +23,7 @@ const paymentDate = z
   .refine((v) => v <= todayInIndia(), 'Payment date cannot be in the future');
 
 // What the money is for (owner, 6 Dec 2026): the kisht (default) or only penalty.
-const purpose = z.enum(['kisht', 'penalty'], { error: 'Choose kisht or penalty' }).default('kisht');
+const purpose = z.enum(['kisht', 'penalty'], { error: 'Choose EMI or penalty' }).default('kisht');
 
 const previewPaymentSchema = z.object({
   amount,

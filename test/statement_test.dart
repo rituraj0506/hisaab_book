@@ -183,11 +183,11 @@ void main() {
           'Ramesh Traders',
           'Sandeep (9876543210) · as of 5 Jan 2027',
           '*Loan-1 · Monthly EMI* — Open · late',
-          'Kishte paid: 0 of 12 (₹9,833.33 each)',
+          'EMIs paid: 0 of 12 (₹9,833.33 each)',
           'Paid so far: ₹1,001',
           'Interest: ₹18,000 · paid ₹1,500 · left ₹16,500',
           'Penalty: ₹2,000 · paid ₹500 · left ₹1,500',
-          '*Left: ₹1,19,500* (kishte ₹1,18,000 + penalty ₹1,500)',
+          '*Left: ₹1,19,500* (EMIs ₹1,18,000 + penalty ₹1,500)',
           'Ramesh Traders · 9811111111',
         ]) {
           expect(t, contains(line));
@@ -221,7 +221,7 @@ void main() {
           'Loan',
           'Given on',
           'Loan amount',
-          'Kishte',
+          'EMIs',
           'Status',
           'Late',
         ]),

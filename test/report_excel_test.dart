@@ -169,12 +169,13 @@ void main() {
       final c = cells(bytes);
       final header = rowOf(c, 'Date');
       expect(
-        [for (final col in 'ABCDEFGHIJK'.split('')) c['$col$header']!.value],
+        [for (final col in 'ABCDEFGHIJKL'.split('')) c['$col$header']!.value],
         [
           'Date',
           'Borrower',
           'Mobile',
           'Loan',
+          'For', // purpose / vehicle no. (11 Dec 2026)
           'Mode',
           'Received',
           'Principal',
@@ -189,13 +190,13 @@ void main() {
       expect(c['A$first']!.value, '${excelDate(DateTime(2027, 1, 10))}');
       expect(c['A$first']!.style, '6'); // … shown as a date
       expect(c['B$first']!.value, 'Amit');
-      expect(c['E$first']!.value, 'UPI');
-      expect(c['F$first']!.type, isNull);
-      expect(c['F$first']!.value, '9833.33');
-      expect(c['F$first']!.style, '5');
+      expect(c['F$first']!.value, 'UPI');
+      expect(c['G$first']!.type, isNull);
+      expect(c['G$first']!.value, '9833.33');
+      expect(c['G$first']!.style, '5');
       final total = rowOf(c, 'Total');
-      expect(c['F$total']!.value, '19666.66');
-      expect(c['F$total']!.style, '10');
+      expect(c['G$total']!.value, '19666.66');
+      expect(c['G$total']!.style, '10');
     });
 
     test('expected repayments: mobile number kept as text (no 9.87E+09)', () {
@@ -203,7 +204,7 @@ void main() {
       final first = rowOf(c, 'Due on') + 1;
       expect(c['C$first']!.type, 'inlineStr');
       expect(c['C$first']!.value, '9876543210');
-      expect(c['F$first']!.value, '1'); // kisht no as a number
+      expect(c['G$first']!.value, '1'); // kisht no as a number
     });
 
     test('summary values are numbers next to their labels', () {
@@ -248,7 +249,7 @@ void main() {
       );
       final c = cells(buildReportXlsx(inputFor(ReportType.expected, rows: 3)));
       final total = rowOf(c, 'Total');
-      expect(c['G$total']!.value, '29499.99');
+      expect(c['H$total']!.value, '29499.99');
     });
 
     test(

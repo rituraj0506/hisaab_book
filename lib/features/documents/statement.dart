@@ -6,10 +6,10 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../core/theme/app_theme.dart';
 import '../loans/data/models/loan_draft.dart';
 import '../loans/data/models/loan_preview.dart';
-import '../loans/presentation/widgets/loan_card.dart' show loanKindLabel;
+import '../loans/presentation/widgets/loan_card.dart' show loanKindLabel, emiWord;
 import '../loans/presentation/widgets/loan_form_widgets.dart' show inr;
 import '../payments/data/models/payment_models.dart';
-import 'receipt.dart' show ReceiptLender;
+import 'receipt.dart' show ReceiptLender, loanAssetLines;
 import 'statement_models.dart';
 
 /// "hisabbook_statement_Sandeep_2027-01-05.pdf"
@@ -43,24 +43,26 @@ String _kishtStatus(KishtStatus s) => switch (s) {
 String _purpose(LedgerEntry e) => switch (e.purpose) {
   PaymentPurpose.penalty => 'Penalty',
   PaymentPurpose.settle => 'Settlement',
-  PaymentPurpose.kisht => 'Kisht',
+  PaymentPurpose.kisht => 'EMI',
 };
 
 /// Key facts of one loan, as (label, value) lines.
 List<(String, String)> loanFacts(LoanPreview l) => [
   ('Loan', [?l.loanNumber, loanKindLabel(l)].join(' · ')),
+  ...loanAssetLines(l),
+  if ((l.asset?.details ?? '').isNotEmpty) ('Details', l.asset!.details!),
   ('Given on', AppTheme.date(l.givenOn)),
   ('Loan amount', inr(l.principal)),
   if (l.kind != LoanKind.byaj && l.installmentCount > 0)
     (
-      'Kishte',
+      'EMIs',
       '${inr(l.installmentAmount)} × ${l.installmentCount} · ${l.paidCount} of ${l.installmentCount} paid',
     ),
   ('Status', _status(l)),
   if (l.overdueAmount > 0)
     (
       'Late',
-      '${inr(l.overdueAmount)} · ${l.overdueCount} ${l.overdueCount == 1 ? 'kisht' : 'kishte'} · ${l.daysOverdue} days',
+      '${inr(l.overdueAmount)} · ${l.overdueCount} ${emiWord(l, plural: l.overdueCount != 1)} · ${l.daysOverdue} days',
     ),
   if (l.status == LoanStatus.active && l.nextDue != null)
     (
@@ -73,7 +75,7 @@ List<(String, String)> loanFacts(LoanPreview l) => [
 String statementText(Statement s, ReceiptLender lender) {
   final b = StringBuffer()
     ..writeln('*${s.forBorrower ? 'Account statement' : 'Loan statement'}*')
-    ..writeln(lender.name)
+    ..writeln('${lender.name}${lender.mobile == null ? '' : ' · Mobile: ${lender.mobile}'}')
     ..writeln(
       '${s.borrowerName}${s.borrowerMobile == null ? '' : ' (${s.borrowerMobile})'} · as of ${AppTheme.date(s.asOf)}',
     );
@@ -94,7 +96,7 @@ String statementText(Statement s, ReceiptLender lender) {
       ..writeln('Loan ${inr(l.principal)} on ${AppTheme.date(l.givenOn)}');
     if (l.kind != LoanKind.byaj && l.installmentCount > 0) {
       b.writeln(
-        'Kishte paid: ${l.paidCount} of ${l.installmentCount} (${inr(l.installmentAmount)} each)',
+        '${emiWord(l, plural: true)} paid: ${l.paidCount} of ${l.installmentCount} (${inr(l.installmentAmount)} each)',
       );
     }
     b
@@ -109,7 +111,7 @@ String statementText(Statement s, ReceiptLender lender) {
     }
     if (l.status == LoanStatus.active) {
       b.writeln(
-        '*Left: ${inr(l.totalOutstanding)}*${l.penaltyLeft > 0 ? ' (kishte ${inr(l.kishteLeft + l.pendingCharges)} + penalty ${inr(l.penaltyLeft)})' : ''}',
+        '*Left: ${inr(l.totalOutstanding)}*${l.penaltyLeft > 0 ? ' (EMIs ${inr(l.kishteLeft + l.pendingCharges)} + penalty ${inr(l.penaltyLeft)})' : ''}',
       );
       if (l.overdueAmount > 0) {
         b.writeln('Late: ${inr(l.overdueAmount)} (${l.daysOverdue} days)');
@@ -299,7 +301,7 @@ Future<Uint8List> buildStatementPdf(
         strongRows: {money.length - 1},
       ),
       if (l.installments.isNotEmpty) ...[
-        heading('Kishte'),
+        heading('EMIs'),
         table(
           ['No', 'Due on', 'Amount', 'Paid', 'Left', 'Penalty left', 'Status'],
           [

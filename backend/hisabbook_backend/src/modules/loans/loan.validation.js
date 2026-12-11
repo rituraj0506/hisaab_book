@@ -10,6 +10,7 @@ const {
   CHARGES_COLLECTION,
   MAX_COUNT,
 } = require('./engine');
+const { assetCreateFields } = require('./loan.asset');
 
 const MAX_PRINCIPAL = 100000000; // ₹10 crore
 
@@ -100,6 +101,8 @@ const common = {
   charges: z.array(chargeSchema).max(10, 'At most 10 charges').default([]),
   chargesCollection: z.enum(Object.values(CHARGES_COLLECTION)).default(CHARGES_COLLECTION.DEDUCT),
   penalty: penaltySchema,
+  // What the loan is for + vehicle / chassis number (optional; the number may come later).
+  ...assetCreateFields,
 };
 
 // EMI / one-time interest: a rate (on the loan or per year/month/week), a fixed ₹ amount, or none.
@@ -129,10 +132,10 @@ const maxKishte = Math.max(...Object.values(MAX_COUNT));
 
 const emiTerms = z.object({
   count: z
-    .number({ error: 'Number of kishte is required' })
-    .int('Number of kishte must be a whole number')
-    .min(1, 'At least 1 kisht')
-    .max(maxKishte, `At most ${maxKishte} kishte`),
+    .number({ error: 'Number of EMIs is required' })
+    .int('Number of EMIs must be a whole number')
+    .min(1, 'At least 1 EMI')
+    .max(maxKishte, `At most ${maxKishte} EMIs`),
   frequency: z.enum(Object.values(FREQUENCY), { error: 'Choose daily, weekly or monthly' }),
   weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   firstDueOn: dateOnly.optional(),
@@ -211,6 +214,8 @@ const listLoansQuery = z.object({
   search: z.string().trim().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: objectId('cursor').optional(),
+  // Only open vehicle loans still waiting for their vehicle number.
+  numberPending: z.enum(['true'], { error: 'numberPending can only be true' }).optional(),
 });
 
 // Sent by the app as a header so a double tap or a retry never makes two loans.

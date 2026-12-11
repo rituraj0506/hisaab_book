@@ -76,6 +76,7 @@ class HisabBookApp extends StatelessWidget {
     return MaterialApp(
       title: 'HisabBook',
       debugShowCheckedModeBanner: false,
+
       theme: AppTheme.light,
       initialRoute: loggedIn ? AppRoutes.home : AppRoutes.login,
       // Only the first page itself. Without this Flutter also puts "/" under

@@ -6,10 +6,25 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../core/theme/app_theme.dart';
 import '../loans/data/models/loan_draft.dart';
 import '../loans/data/models/loan_preview.dart';
-import '../loans/presentation/widgets/loan_card.dart' show loanKindLabel;
+import '../loans/presentation/widgets/loan_card.dart' show loanKindLabel, emiWord;
 import '../loans/presentation/widgets/loan_form_widgets.dart' show inr;
 import '../payments/data/models/payment_models.dart';
 import 'amount_words.dart';
+
+/// What a loan was for and its vehicle / chassis number (owner, 11 Dec 2026), for
+/// receipts and statements. A vehicle loan whose number has not come yet says
+/// "Pending" — never a made-up number. Older loans have none of these lines.
+List<(String, String)> loanAssetLines(LoanPreview loan) {
+  final a = loan.asset;
+  return [
+    if (loan.purposeLabel != null) ('Loan for', loan.purposeLabel!),
+    if ((a?.vehicleNumber ?? '').isNotEmpty)
+      ('Vehicle no.', a!.vehicleNumber!)
+    else if (loan.purpose?.vehicle ?? false)
+      ('Vehicle no.', 'Pending'),
+    if ((a?.chassisNumber ?? '').isNotEmpty) ('Chassis no.', a!.chassisNumber!),
+  ];
+}
 
 /// Who issues the receipt (the lender, from the signed-in account).
 class ReceiptLender {
@@ -39,10 +54,13 @@ class ReceiptData {
     PaymentPurpose.penalty => 'Penalty',
     PaymentPurpose.settle => 'Loan settled (closed early)',
     PaymentPurpose.kisht =>
-      loan.kind == LoanKind.byaj ? 'Byaj / loan' : 'Kisht / EMI',
+      loan.kind == LoanKind.byaj ? 'Byaj / loan' : emiWord(loan),
   };
 
   String get modeLabel => payment.mode?.label ?? 'Cash';
+
+  /// What the loan was for and its vehicle / chassis number.
+  List<(String, String)> get assetLines => loanAssetLines(loan);
 
   /// "7 Dec 2026, 5:42 PM" (date of the payment; time when it was saved, if known).
   String get when {
@@ -71,7 +89,7 @@ class ReceiptData {
   /// "Kisht 1: ₹1,100 · Kisht 2: ₹500" (empty for byaj loans).
   String get kishteLine {
     final k = payment.split?.kishte ?? const <KishtSplit>[];
-    return k.map((x) => 'Kisht ${x.no}: ${inr(x.total)}').join('  ·  ');
+    return k.map((x) => '${emiWord(loan)} ${x.no}: ${inr(x.total)}').join('  ·  ');
   }
 
   /// What was left after it, as (label, value).
@@ -82,7 +100,7 @@ class ReceiptData {
     final byaj = loan.kind == LoanKind.byaj;
     return [
       (
-        byaj ? 'Loan left (byaj + principal)' : 'Kishte left',
+        byaj ? 'Loan left (byaj + principal)' : '${emiWord(loan, plural: true)} left',
         inr(b.kishteLeft + b.charges),
       ),
       if (b.penaltyLeft > 0) ('Penalty left', inr(b.penaltyLeft)),
@@ -90,7 +108,7 @@ class ReceiptData {
       if (b.lateAmount > 0)
         (
           'Late',
-          '${inr(b.lateAmount)}${b.lateCount > 0 ? ' (${b.lateCount} ${byaj ? (b.lateCount == 1 ? 'month' : 'months') : (b.lateCount == 1 ? 'kisht' : 'kishte')})' : ''}',
+          '${inr(b.lateAmount)}${b.lateCount > 0 ? ' (${b.lateCount} ${byaj ? (b.lateCount == 1 ? 'month' : 'months') : emiWord(loan, plural: b.lateCount != 1)})' : ''}',
         ),
       if (b.nextDueOn != null && b.nextDueAmount != null)
         (
@@ -115,12 +133,18 @@ class ReceiptData {
     b.writeln(
       '*Payment receipt*${payment.receiptNo == null ? '' : ' ${payment.receiptNo}'}',
     );
-    b.writeln(lender.name);
+    // A mobile number in every part, so whoever holds it can call (owner, 11 Dec 2026).
+    b.writeln(
+      '${lender.name}${lender.mobile == null ? '' : ' · Mobile: ${lender.mobile}'}',
+    );
     b.writeln();
     b.writeln(
       'Received from: ${loan.borrowerName ?? '-'}${loan.borrowerMobile == null ? '' : ' (${loan.borrowerMobile})'}',
     );
     b.writeln('Loan: ${[?loan.loanNumber, loanKindLabel(loan)].join(' · ')}');
+    for (final (label, value) in assetLines) {
+      b.writeln('$label: $value');
+    }
     b.writeln('Date: $when');
     b.writeln('*Amount: ${inr(payment.amount)}*');
     b.writeln(rupeesInWords(payment.amount));
@@ -300,6 +324,7 @@ Future<Uint8List> buildReceiptPdf(
             '${r.loan.borrowerName ?? '-'}${r.loan.borrowerMobile == null ? '' : ' · ${r.loan.borrowerMobile}'}',
           ),
           row('Loan', [?r.loan.loanNumber, loanKindLabel(r.loan)].join(' · ')),
+          for (final (label, value) in r.assetLines) row(label, value),
           row('For', r.purposeLabel),
           row('Paid by', r.modeLabel),
           if (p.note != null && p.note!.trim().isNotEmpty) row('Note', p.note!),
@@ -360,7 +385,7 @@ Future<Uint8List> buildReceiptPdf(
           pw.Spacer(),
           pw.Divider(color: _line),
           pw.Text(
-            'This is a computer-generated receipt. · HisabBook',
+            'This is a computer-generated receipt.${r.lender.mobile == null ? '' : ' Questions? Call ${r.lender.name}: ${r.lender.mobile}'} · HisabBook',
             textAlign: pw.TextAlign.center,
             style: const pw.TextStyle(fontSize: 8, color: _muted),
           ),

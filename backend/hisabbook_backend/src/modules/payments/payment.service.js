@@ -616,9 +616,9 @@ async function adjustPenalty(ownerId, loanId, { action, amount, kishtNo, reason 
           set.byajPenaltyExtraPaise = (loan.byajPenaltyExtraPaise ?? 0) + amountPaise;
         }
       } else {
-        if (!kishtNo) throw ApiError.badRequest('Choose the kisht');
+        if (!kishtNo) throw ApiError.badRequest('Choose the EMI');
         const index = (loan.installments ?? []).findIndex((k) => k.no === kishtNo);
-        if (index < 0) throw ApiError.notFound('Kisht not found');
+        if (index < 0) throw ApiError.notFound('EMI not found');
         const installments = loan.installments.map((k) => ({ ...k }));
         if (action === 'waive') {
           const due = kishtPenaltyLeftPaise(effectiveKishte(loan, todayYmd)[index]);

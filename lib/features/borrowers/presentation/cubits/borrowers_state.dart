@@ -24,7 +24,8 @@ class BorrowersState extends Equatable {
           (b) =>
               b.name.toLowerCase().contains(q) ||
               b.mobile.contains(q) ||
-              b.village.toLowerCase().contains(q),
+              b.village.toLowerCase().contains(q) ||
+              b.matchesNumber(q),
         )
         .toList();
   }

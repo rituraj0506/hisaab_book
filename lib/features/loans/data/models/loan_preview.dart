@@ -1,6 +1,9 @@
 import 'package:equatable/equatable.dart';
 
+import 'loan_asset.dart';
 import 'loan_draft.dart';
+
+export 'loan_asset.dart';
 
 double _num(Object? v) => (v as num?)?.toDouble() ?? 0;
 DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v) : null;
@@ -212,6 +215,12 @@ class LoanPreview extends Equatable {
     this.byajPenaltyWaived = 0,
     this.byajLateMonths = 0,
     this.cancelReason,
+    this.purpose,
+    this.purposeOther,
+    this.asset,
+    this.numberPending = false,
+    this.assetHistory = const [],
+    this.warnings = const [],
   }) : kishteLeft = kishteLeft ?? (totalOutstanding - penaltyLeft);
 
   factory LoanPreview.fromJson(Map<String, dynamic> j) {
@@ -300,6 +309,15 @@ class LoanPreview extends Equatable {
         (j['byajPenalty'] as Map<String, dynamic>?)?['waived'],
       ),
       cancelReason: j['cancelReason'] as String?,
+      purpose: LoanPurpose.fromJson(j['purpose']),
+      purposeOther: j['purposeOther'] as String?,
+      asset: LoanAsset.fromJson(j['asset']),
+      numberPending: j['numberPending'] == true,
+      assetHistory: [
+        for (final h in (j['assetHistory'] as List? ?? const []))
+          AssetHistoryEntry.fromJson(h as Map<String, dynamic>),
+      ],
+      warnings: LoanWarning.listFrom(j['warnings']),
       byajLateMonths:
           ((j['byajPenalty'] as Map<String, dynamic>?)?['lateMonths'] as num?)
               ?.toInt() ??
@@ -400,6 +418,64 @@ class LoanPreview extends Equatable {
   /// Why the loan was cancelled (status cancelled).
   final String? cancelReason;
 
+  /// What the loan is for (null on older loans), and the text for "Other".
+  final LoanPurpose? purpose;
+  final String? purposeOther;
+
+  /// Vehicle / chassis number and details (null when none given yet).
+  final LoanAsset? asset;
+
+  /// An open E-rickshaw / Two-wheeler loan still waiting for its vehicle number.
+  final bool numberPending;
+
+  /// Changes to purpose / numbers after saving, newest first (loan page only).
+  final List<AssetHistoryEntry> assetHistory;
+
+  /// Server warnings that came with this answer (preview / save / edit).
+  final List<LoanWarning> warnings;
+
+  /// "E-rickshaw", or the lender's own text for Other; null if not set.
+  String? get purposeLabel {
+    final p = purpose;
+    if (p == null) return null;
+    if (p == LoanPurpose.other && (purposeOther ?? '').isNotEmpty) return purposeOther;
+    return p.label;
+  }
+
+  /// Days since the loan was given (for "Number pending · 38 days").
+  int get daysSinceGiven {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final given = DateTime(givenOn.year, givenOn.month, givenOn.day);
+    final d = today.difference(given).inDays;
+    return d < 0 ? 0 : d;
+  }
+
+  /// "Number pending · 38 days" / "· 1 day" / "· today".
+  String get numberPendingText {
+    final d = daysSinceGiven;
+    final since = d == 0 ? 'today' : '$d ${d == 1 ? 'day' : 'days'}';
+    return 'Number pending · $since';
+  }
+
+  /// "E-rickshaw · UP 32 AB 1234" (or "· Number pending"); null when nothing is set.
+  String? get purposeLine {
+    final parts = <String>[
+      ?purposeLabel,
+      if ((asset?.vehicleNumber ?? '').isNotEmpty) asset!.vehicleNumber!
+      else if (numberPending) 'Number pending',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  /// True when [query] matches the vehicle or chassis number (any spacing / case).
+  bool matchesNumber(String query) {
+    final q = cleanNumber(query);
+    if (q.length < 2) return false;
+    return [asset?.vehicleNumber, asset?.chassisNumber]
+        .any((n) => n != null && cleanNumber(n).contains(q));
+  }
+
   bool get isOverdue => overdueCount > 0;
 
   /// Next due is today.
@@ -496,6 +572,12 @@ class LoanPreview extends Equatable {
     byajPenaltyTotal,
     byajPenaltyDue,
     byajPenaltyWaived,
+    purpose,
+    purposeOther,
+    asset,
+    numberPending,
+    assetHistory,
+    warnings,
   ];
 }
 

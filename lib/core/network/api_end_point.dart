@@ -6,9 +6,16 @@ class ApiEndPoint {
   /// same Wi-Fi can reach the local server. If the app cannot connect, run
   /// `ipconfig` on the laptop and update this IP (it changes when Wi-Fi changes).
   /// Android emulator: use http://10.0.2.2:5000/api/v1 instead.
+
+  // static const String baseUrl = String.fromEnvironment(
+  //   'BASE_URL',
+  //   defaultValue: 'http://192.168.10.140:5000/api/v1',
+  // );
+
+
   static const String baseUrl = String.fromEnvironment(
     'BASE_URL',
-    defaultValue: 'http://192.168.10.140:5000/api/v1',
+    defaultValue: 'https://hisaab-book-cs0p.onrender.com/api/v1',
   );
 
   static const Duration connectTimeout = Duration(seconds: 20);
@@ -43,6 +50,7 @@ class ApiEndPoint {
   static const String loanNextNumber = '/loans/next-number';
   static const String loanCounts = '/loans/counts';
   static String loan(String id) => '/loans/$id';
+  static String loanAsset(String id) => '/loans/$id/asset';
   static String loanTransactions(String id) => '/loans/$id/transactions';
   static String loanSettle(String id) => '/loans/$id/settle';
   static String loanSettlement(String id) => '/loans/$id/settlement';
@@ -60,6 +68,7 @@ class ApiEndPoint {
 
   // Collections (late / due today / coming up)
   static const String collections = '/collections';
+  static const String collectionDues = '/collections/dues';
 
   // Reports
   static const String reportKamai = '/reports/kamai';

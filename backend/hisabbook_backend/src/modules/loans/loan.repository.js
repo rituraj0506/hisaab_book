@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Loan = require('./loan.model');
 const LoanCounter = require('./loan_counter.model');
 const { LOAN_STATUS } = require('../../constants/loan_status');
+const { numberPendingFilter, numberSearchConditions } = require('./loan.asset');
 
 const LOAN_NUMBER_PREFIX = 'Loan-';
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -50,19 +51,27 @@ const loanRepository = {
 
   /**
    * Newest first. Returns limit + 1 rows so the caller knows if there is a next page.
-   * `search`: loan number contains it, or the borrower is one of `searchBorrowerIds`.
+   * `search`: loan number contains it, the borrower is one of `searchBorrowerIds`, or the
+   * vehicle / chassis number contains it (any spacing / case). `numberPending`: only open vehicle
+   * loans still waiting for their vehicle number.
    */
-  list(ownerId, { status, borrowerId, limit, cursor, search, searchBorrowerIds = [] }) {
+  list(ownerId, { status, borrowerId, limit, cursor, search, searchBorrowerIds = [], numberPending }) {
     const filter = { ownerId };
     if (status) filter.status = status;
     if (borrowerId) filter.borrowerId = borrowerId;
     if (cursor) filter._id = { $lt: cursor };
+    const and = [];
     if (search) {
-      filter.$or = [
-        { loanNumber: new RegExp(escapeRegex(search), 'i') },
-        { borrowerId: { $in: searchBorrowerIds } },
-      ];
+      and.push({
+        $or: [
+          { loanNumber: new RegExp(escapeRegex(search), 'i') },
+          { borrowerId: { $in: searchBorrowerIds } },
+          ...(numberSearchConditions(search) ?? []),
+        ],
+      });
     }
+    if (numberPending) and.push(numberPendingFilter());
+    if (and.length) filter.$and = and;
     return Loan.find(filter)
       .sort({ _id: -1 })
       .limit(limit + 1)
@@ -79,6 +88,38 @@ const loanRepository = {
     const counts = Object.fromEntries(Object.values(LOAN_STATUS).map((s) => [s, 0]));
     for (const r of rows) counts[r._id] = r.count;
     return counts;
+  },
+
+  /** Open vehicle loans still waiting for their vehicle number. */
+  countNumberPending(ownerId) {
+    return Loan.countDocuments({ ownerId, ...numberPendingFilter() });
+  },
+
+  /** Borrowers (ids) whose loans (not cancelled) have a vehicle / chassis number matching `text`. */
+  async borrowerIdsByNumber(ownerId, text) {
+    const conditions = numberSearchConditions(text);
+    if (!conditions) return [];
+    return Loan.distinct('borrowerId', { ownerId, status: { $ne: LOAN_STATUS.CANCELLED }, $or: conditions });
+  },
+
+  /** Map borrowerId -> vehicle / chassis numbers of their loans (not cancelled), for list search. */
+  async numbersForBorrowers(ownerId, borrowerIds) {
+    const loans = await Loan.find({
+      ownerId,
+      borrowerId: { $in: borrowerIds.map((id) => new mongoose.Types.ObjectId(String(id))) },
+      status: { $ne: LOAN_STATUS.CANCELLED },
+      $or: [{ 'asset.vehicleKey': { $type: 'string' } }, { 'asset.chassisKey': { $type: 'string' } }],
+    })
+      .select('borrowerId asset.vehicleNumber asset.chassisNumber')
+      .lean();
+    const map = new Map();
+    for (const l of loans) {
+      const key = l.borrowerId.toString();
+      const list = map.get(key) ?? [];
+      for (const n of [l.asset?.vehicleNumber, l.asset?.chassisNumber]) if (n && !list.includes(n)) list.push(n);
+      map.set(key, list);
+    }
+    return map;
   },
 
   /** How many loans (any status) each borrower has: Map borrowerId -> count. */

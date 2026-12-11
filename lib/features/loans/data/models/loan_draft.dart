@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'loan_asset.dart';
+
 /// EMI = kishte; one-time = everything on one date; byaj = monthly interest,
 /// principal returned any time.
 enum LoanKind {
@@ -81,7 +83,19 @@ class LoanDraft extends Equatable {
     this.chargesCollection = ChargesCollection.deduct,
     this.penaltyAmount = 0,
     this.graceDays = 0,
+    this.purpose,
+    this.purposeOther = '',
+    this.vehicleNumber = '',
+    this.chassisNumber = '',
+    this.assetDetails = '',
   });
+
+  /// What the loan is for, and the vehicle / chassis number (may be added later).
+  final LoanPurpose? purpose;
+  final String purposeOther;
+  final String vehicleNumber;
+  final String chassisNumber;
+  final String assetDetails;
 
   final String? borrowerId;
   final LoanKind kind;
@@ -127,10 +141,29 @@ class LoanDraft extends Equatable {
       interestMode != InterestMode.none &&
       effectiveMethod == InterestMethod.flat;
 
+  /// A typed vehicle / chassis number that the server would refuse (same rules).
+  String? get assetProblem {
+    String? check(String text, String label, int min, int max) {
+      final t = text.trim();
+      if (t.isEmpty) return null;
+      if (!RegExp(r'^[A-Za-z0-9\s-]*$').hasMatch(t)) {
+        return '$label: use letters, numbers, spaces or - only';
+      }
+      final n = cleanNumber(t).length;
+      if (n < min || n > max) return '$label must have $min–$max letters / numbers';
+      return null;
+    }
+
+    return check(vehicleNumber, 'Vehicle number', 4, 15) ??
+        check(chassisNumber, 'Chassis number', 5, 25);
+  }
+
   /// What is still missing before the server can work out the numbers.
   /// null = ready for a preview.
   String? get missing {
     if ((principal ?? 0) <= 0) return 'Enter the loan amount';
+    final asset = assetProblem;
+    if (asset != null) return asset;
     if (kind == LoanKind.byaj) {
       if ((ratePercent ?? 0) <= 0) return 'Enter the interest rate';
       return null;
@@ -142,7 +175,7 @@ class LoanDraft extends Equatable {
       return 'Enter the interest amount';
     }
     if (kind == LoanKind.emi) {
-      if ((count ?? 0) < 1) return 'Enter the number of kishte';
+      if ((count ?? 0) < 1) return 'Enter the number of EMIs';
       if (frequency == Frequency.daily && weekdays.isEmpty) {
         return 'Choose at least one collection day';
       }
@@ -170,6 +203,17 @@ class LoanDraft extends Equatable {
       ],
       'chargesCollection': chargesCollection.name,
       'penalty': {'amount': penaltyAmount, 'graceDays': graceDays},
+      if (purpose != null) 'purpose': purpose!.api,
+      if (purpose == LoanPurpose.other && purposeOther.trim().isNotEmpty)
+        'purposeOther': purposeOther.trim(),
+      if (vehicleNumber.trim().isNotEmpty ||
+          chassisNumber.trim().isNotEmpty ||
+          assetDetails.trim().isNotEmpty)
+        'asset': {
+          if (vehicleNumber.trim().isNotEmpty) 'vehicleNumber': vehicleNumber.trim(),
+          if (chassisNumber.trim().isNotEmpty) 'chassisNumber': chassisNumber.trim(),
+          if (assetDetails.trim().isNotEmpty) 'details': assetDetails.trim(),
+        },
     };
 
     if (kind == LoanKind.byaj) {
@@ -228,6 +272,11 @@ class LoanDraft extends Equatable {
     ChargesCollection? chargesCollection,
     double? penaltyAmount,
     int? graceDays,
+    Object? purpose = _keep,
+    String? purposeOther,
+    String? vehicleNumber,
+    String? chassisNumber,
+    String? assetDetails,
   }) {
     T? pick<T>(Object? v, T? current) =>
         identical(v, _keep) ? current : v as T?;
@@ -253,6 +302,11 @@ class LoanDraft extends Equatable {
       chargesCollection: chargesCollection ?? this.chargesCollection,
       penaltyAmount: penaltyAmount ?? this.penaltyAmount,
       graceDays: graceDays ?? this.graceDays,
+      purpose: pick<LoanPurpose>(purpose, this.purpose),
+      purposeOther: purposeOther ?? this.purposeOther,
+      vehicleNumber: vehicleNumber ?? this.vehicleNumber,
+      chassisNumber: chassisNumber ?? this.chassisNumber,
+      assetDetails: assetDetails ?? this.assetDetails,
     );
   }
 
@@ -279,5 +333,10 @@ class LoanDraft extends Equatable {
     chargesCollection,
     penaltyAmount,
     graceDays,
+    purpose,
+    purposeOther,
+    vehicleNumber,
+    chassisNumber,
+    assetDetails,
   ];
 }
