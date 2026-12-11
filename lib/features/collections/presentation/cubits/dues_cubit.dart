@@ -139,22 +139,17 @@ class DuesCubit extends Cubit<DuesState> {
     await loadMore();
   }
 
-  /// "To collect" / "Overdue". Keeps a chosen date / range; a preset that does
-  /// not fit the other mode (Today ↔ All late) becomes that mode's default.
-  void selectMode(DuesMode mode) {
-    if (mode == state.mode) return;
-    final p = state.dates.preset;
-    final dates = (mode == DuesMode.overdue && (p == DuesPreset.today || p == DuesPreset.nextWeek)) ||
-            (mode == DuesMode.collect && p == DuesPreset.allLate)
-        ? DuesDates.of(mode == DuesMode.overdue ? DuesPreset.allLate : DuesPreset.today, today)
-        : state.dates;
-    emit(state.copyWith(mode: mode, dates: dates, clearData: true));
-    load();
-  }
+  /// The screen's own default: Today on Collect payment, All late on Overdue.
+  /// (Owner, 11 Dec 2026: one simple date box, no mode tabs, no preset chips.)
+  DuesPreset get defaultPreset => state.mode == DuesMode.overdue ? DuesPreset.allLate : DuesPreset.today;
 
-  /// Today / All late / Next 7 days / This month.
-  void selectPreset(DuesPreset preset) {
-    emit(state.copyWith(dates: DuesDates.of(preset, today), clearData: true));
+  /// Something other than the default is chosen: the date box shows ✕.
+  bool get isDefault => state.dates.preset == defaultPreset;
+
+  /// ✕ on the date box: back to Today (Collect) / All late (Overdue).
+  void resetDates() {
+    if (isDefault) return;
+    emit(state.copyWith(dates: DuesDates.of(defaultPreset, today), clearData: true));
     load();
   }
 

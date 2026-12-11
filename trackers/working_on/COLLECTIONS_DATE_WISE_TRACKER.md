@@ -102,3 +102,26 @@ One screen, two or three tabs, each with the same date picker on top:
 - 11 Dec 2026: **Step A built.** `dues.service.js` + GET /collections/dues (mode collect / overdue, from / to with defaults, max 1 year, search incl. vehicle / chassis no., sort: collect soonest first / overdue most days late first, cursor paging, total for all pages). Kisht only; open loans only; byaj loans by month. Isolation sweep: route added to its list. Tests (`collections_dues.test.js`, 11): inputs, empty, today = Home due today, past range / future date / both, part payment / paid / settled, penalty left out, overdue default = Home late (order by days late), one past date / range capped at yesterday / today alone empty, search (name, loan no., vehicle no.) with total, paging by 1 with stable total + bad cursor, other lender. Backend 704 → 715. README row added.
 - 11 Dec 2026: owner answered Q1–Q3; final design written (3b).
 - 11 Dec 2026: requirement + screenshot received; current screen and backend data read; plan written; Q1–Q4 sent.
+
+## Step D — Simple date box (owner, 11 Dec 2026) ✅
+- Removed the "To collect / Overdue" switch and every preset chip (Today, All late, Next 7 days, This month, Pick date, Pick range).
+- One date box: by default Today (Collect) / All late EMIs (Overdue). Tap = one date, "Range" = from–to, ✕ = back to default.
+- Home "Next 7 days" tile still opens that range (box shows the dates, ✕ → Today).
+- App only, no backend change. Tests: collections_test (16), full app suite green.
+- Phone check: open Collect payment → Today shown, no tabs; pick a date; pick a range; ✕; open Overdue → "All late EMIs".
+
+## Step E — No repeats on Home (owner, 11 Dec 2026) ✅
+- Removed the "Due This Week" tile (it only opened Collect payment on the next 7 days; Range does that now). Grid: 7 tiles.
+- Collections strip on Home: only "Due today" and "Late" boxes (+ Collected today); "Next 7 days" box removed.
+- Unused presets `nextWeek` / `thisMonth` removed; an old "upcoming" link opens Collect payment on Today.
+- App only, no backend change (dashboard `upcoming` field is just ignored). Tests: dashboard_test, collections_test; full app suite green (357).
+- Phone check: Home shows no "Due This Week" tile and no "Next 7 days" box; Due today / Late boxes open the right screens.
+
+## Step F — "Loan for" on cards, lender mobile on reports, part/extra payment check (owner, 11 Dec 2026) ✅
+- Collect payment / Overdue cards: "Loan for: Business" (or the lender's own Other text); older loans without a purpose show no line.
+- Reports PDF + Excel: under the title "Ramesh Traders · Mobile: 98…" (signed-in lender's mobile; just the name if none).
+- Confirmed (no code change): a payment goes to the oldest unpaid EMI first, the rest ahead as advance;
+  less than an EMI leaves it partly paid (late after its date); more than the whole loan is refused.
+  Backend test "owner case: less one month, more another" (₹2,000 EMI: 1100, 1100, 5000; and 3000).
+- Tests: app 359 green, backend 718 green. App only change → no backend deploy needed.
+- Phone check: Collect payment card shows "Loan for"; make a report PDF → lender mobile at top.

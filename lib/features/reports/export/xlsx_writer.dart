@@ -14,7 +14,7 @@ Uint8List buildReportXlsx(ReportPdfInput input) {
   final sheet = _Sheet();
 
   sheet.row([_Cell.text(tables.title, _S.title)], wide: true);
-  sheet.row([_Cell.text(input.lender, _S.muted)], wide: true);
+  sheet.row([_Cell.text(input.lenderLine, _S.muted)], wide: true);
   sheet.row([_Cell.text(tables.period, _S.plain)], wide: true);
   sheet.row([
     _Cell.text('Made on ${AppTheme.dateTime(input.generatedAt)}', _S.muted),

@@ -115,17 +115,11 @@ class AppRoutes {
               ..load(),
         child: const LoanDetailsPage(),
       ),
-      // Home tiles: Collect Payment → today; Overdue → every late kisht;
-      // Due This Week → the next 7 days (client requirement #2: by date).
+      // Home tiles: Collect Payment → today; Overdue → every late EMI.
       collections => BlocProvider(
         create: (c) => DuesCubit(
           c.read<CollectionsRepository>(),
           mode: args == CollectionView.overdue ? DuesMode.overdue : DuesMode.collect,
-          preset: switch (args) {
-            CollectionView.overdue => DuesPreset.allLate,
-            CollectionView.upcoming => DuesPreset.nextWeek,
-            _ => DuesPreset.today,
-          },
         )..load(),
         child: const CollectionsPage(),
       ),
@@ -133,6 +127,7 @@ class AppRoutes {
         builder: (context) => ReportPdfPage(
           lender:
               context.read<AuthCubit>().state.user?.displayName ?? 'HisabBook',
+          lenderMobile: context.read<AuthCubit>().state.user?.mobile,
           initialType: args as ReportType? ?? ReportType.collection,
         ),
       ),

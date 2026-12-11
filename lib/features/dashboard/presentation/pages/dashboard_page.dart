@@ -78,13 +78,6 @@ class DashboardPage extends StatelessWidget {
           onTap: () => onSwitchTab(1),
         ),
         FeatureItem(
-          label: 'Due This Week',
-          icon: Icons.event_available_rounded,
-          color: const Color(0xFFEA580C),
-          badge: s?.upcoming.count,
-          onTap: () => _collections(context, CollectionView.upcoming),
-        ),
-        FeatureItem(
           label: 'Overdue',
           icon: Icons.warning_amber_rounded,
           color: const Color(0xFFDC2626),
@@ -294,7 +287,8 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-/// Due today / late / next 7 days, each opens that Collections list.
+/// Due today / late, each opens that Collections list. ("Next 7 days" and the
+/// "Due This Week" tile were removed, owner 11 Dec 2026: Collect payment has Range.)
 class _CollectionStrip extends StatelessWidget {
   const _CollectionStrip({required this.summary, required this.onOpen});
 
@@ -317,13 +311,6 @@ class _CollectionStrip extends StatelessWidget {
         summary.overdue,
         AppColors.danger,
         AppColors.dangerSoft,
-      ),
-      (
-        CollectionView.upcoming,
-        'Next ${summary.upcomingDays} days',
-        summary.upcoming,
-        AppColors.primary,
-        AppColors.primarySoft,
       ),
     ];
     final collected = summary.collectedToday;

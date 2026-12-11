@@ -19,8 +19,7 @@ import '../cubits/dues_cubit.dart';
 class CollectionsPage extends StatefulWidget {
   const CollectionsPage({super.key});
 
-  /// From Home: Collect Payment → today; Overdue → every late kisht;
-  /// Due This Week → the next 7 days.
+  /// From Home: Collect Payment → today; Overdue → every late EMI.
   static Future<void> open(
     BuildContext context, [
     CollectionView view = CollectionView.today,
@@ -115,14 +114,11 @@ class _CollectionsPageState extends State<CollectionsPage> {
       builder: (context, state) {
         final cubit = context.read<DuesCubit>();
         final overdue = state.mode == DuesMode.overdue;
-        final presets = <(DuesPreset, String)>[
-          if (overdue)
-            (DuesPreset.allLate, 'All late')
-          else
-            (DuesPreset.today, 'Today'),
-          if (!overdue) (DuesPreset.nextWeek, 'Next 7 days'),
-          (DuesPreset.thisMonth, 'This month'),
-        ];
+        final dates = switch (state.dates.preset) {
+          DuesPreset.allLate => 'All late EMIs',
+          DuesPreset.today => 'Today · ${state.dates.text}',
+          _ => state.dates.text,
+        };
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
@@ -144,63 +140,47 @@ class _CollectionsPageState extends State<CollectionsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SegmentedButton<DuesMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: DuesMode.collect,
-                        label: Text('To collect'),
-                      ),
-                      ButtonSegment(
-                        value: DuesMode.overdue,
-                        label: Text('Overdue'),
-                      ),
-                    ],
-                    selected: {state.mode},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (s) => cubit.selectMode(s.first),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
+                  // One simple date box (owner, 11 Dec 2026): tap = one date,
+                  // "Range" = from–to, ✕ = back to Today / All late. No tabs, no chips.
+                  Row(
                     children: [
-                      for (final (p, label) in presets)
-                        ChoiceChip(
-                          label: Text(label),
-                          selected: state.dates.preset == p,
-                          onSelected: (_) => cubit.selectPreset(p),
+                      Expanded(
+                        child: InkWell(
+                          key: const Key('dues-date-box'),
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => _pickDate(cubit, state),
+                          child: InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: 'Date',
+                              prefixIcon: const Icon(Icons.calendar_month_rounded),
+                              isDense: true,
+                              suffixIcon: cubit.isDefault
+                                  ? null
+                                  : IconButton(
+                                      key: const Key('dues-dates-clear'),
+                                      tooltip: overdue ? 'All late EMIs' : 'Today',
+                                      icon: const Icon(Icons.close_rounded),
+                                      onPressed: cubit.resetDates,
+                                    ),
+                            ),
+                            child: Text(
+                              dates,
+                              key: const Key('dues-dates'),
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
                         ),
-                      ChoiceChip(
-                        label: const Text('Pick date'),
-                        selected: state.dates.preset == DuesPreset.date,
-                        onSelected: (_) => _pickDate(cubit, state),
                       ),
-                      ChoiceChip(
-                        label: const Text('Pick range'),
-                        selected: state.dates.preset == DuesPreset.range,
-                        onSelected: (_) => _pickRange(cubit, state),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        key: const Key('dues-range'),
+                        onPressed: () => _pickRange(cubit, state),
+                        // The app theme makes buttons full width; in a Row it must not.
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                        icon: const Icon(Icons.date_range_rounded, size: 18),
+                        label: const Text('Range'),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  // Like the client's screen: the chosen dates in a box, tap to change.
-                  InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => state.dates.preset == DuesPreset.range
-                        ? _pickRange(cubit, state)
-                        : _pickDate(cubit, state),
-                    child: InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Search by Date',
-                        prefixIcon: Icon(Icons.calendar_month_rounded),
-                        isDense: true,
-                      ),
-                      child: Text(
-                        state.dates.text,
-                        key: const Key('dues-dates'),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
                   ),
                   const SizedBox(height: 10),
                   _TotalCard(state: state),
@@ -495,6 +475,11 @@ class DueCard extends StatelessWidget {
                       Expanded(flex: 2, child: field('Type', loanKindLabel(l))),
                     ],
                   ),
+                  // What the loan was for (owner, 11 Dec 2026). Older loans have none.
+                  if (l.purposeLabel != null) ...[
+                    const SizedBox(height: 8),
+                    field('Loan for', l.purposeLabel!),
+                  ],
                   const SizedBox(height: 8),
                   Row(
                     children: [

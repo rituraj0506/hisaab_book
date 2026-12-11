@@ -101,6 +101,7 @@ class ReportPdfPage extends StatefulWidget {
   const ReportPdfPage({
     super.key,
     required this.lender,
+    this.lenderMobile,
     this.initialType = ReportType.collection,
     this.share = shareReportWithPhone,
     this.fonts,
@@ -109,6 +110,9 @@ class ReportPdfPage extends StatefulWidget {
 
   /// Shown at the top of every report.
   final String lender;
+
+  /// Shown next to the name, so the report can be used to call.
+  final String? lenderMobile;
   final ReportType initialType;
   final ReportSharer share;
 
@@ -184,6 +188,7 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
       final input = ReportPdfInput(
         type: _type,
         lender: widget.lender,
+        lenderMobile: widget.lenderMobile,
         generatedAt: DateTime.now(),
         statement: _type.isStatement
             ? await repo.statement(

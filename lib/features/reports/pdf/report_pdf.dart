@@ -125,7 +125,7 @@ pw.Widget _header(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
               pw.Text(
-                input.lender,
+                input.lenderLine,
                 style: const pw.TextStyle(fontSize: 10, color: _muted),
               ),
               pw.SizedBox(height: 2),

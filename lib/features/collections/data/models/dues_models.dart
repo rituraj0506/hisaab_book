@@ -20,7 +20,7 @@ enum DuesMode {
 }
 
 /// How the dates were chosen (the chips on top).
-enum DuesPreset { today, allLate, nextWeek, thisMonth, date, range }
+enum DuesPreset { today, allLate, date, range }
 
 /// The dates asked for. [from] null = no start (every late kisht).
 class DuesDates extends Equatable {
@@ -38,8 +38,6 @@ class DuesDates extends Equatable {
     return switch (preset) {
       DuesPreset.today => DuesDates(preset, t, t),
       DuesPreset.allLate => DuesDates(preset, null, t.subtract(const Duration(days: 1))),
-      DuesPreset.nextWeek => DuesDates(preset, t.add(const Duration(days: 1)), t.add(const Duration(days: 7))),
-      DuesPreset.thisMonth => DuesDates(preset, DateTime(t.year, t.month), DateTime(t.year, t.month + 1, 0)),
       DuesPreset.date || DuesPreset.range => DuesDates(preset, t, t),
     };
   }

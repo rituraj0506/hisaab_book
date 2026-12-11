@@ -227,3 +227,42 @@ describe('byaj payment split', () => {
       .toThrow('Penalty left is ₹10.00');
   });
 });
+
+// Owner's question (11 Dec 2026): EMI ₹2,000 a month, customer pays less, then more.
+describe('owner case: less one month, more another', () => {
+  /** ₹16,000 at 25% flat for the loan, 10 monthly EMIs of ₹2,000 (₹400 interest + ₹1,600). */
+  const loan2000 = () =>
+    buildSchedule({
+      kind: 'emi',
+      principalPaise: rs(16000),
+      givenOn: '2026-12-03',
+      interest: { mode: 'rate', method: 'flat', rateBps: 2500, ratePer: 'loan' },
+      emi: { count: 10, frequency: 'monthly' },
+    }).installments;
+  const leftRs = (k) =>
+    (k.interestPaise - (k.interestPaidPaise ?? 0) + k.principalPaise - (k.principalPaidPaise ?? 0)) / 100;
+  const pay = (kishte, rupees) =>
+    applyToInstallments(kishte, allocateSchedulePayment({ installments: kishte }, rs(rupees)).kishte);
+
+  test('₹1,100, ₹1,100, then ₹5,000: oldest EMI first, the rest goes ahead as advance', () => {
+    let k = loan2000();
+    expect(k.slice(0, 3).map(leftRs)).toEqual([2000, 2000, 2000]);
+    k = pay(k, 1100);
+    expect(k.slice(0, 5).map(leftRs)).toEqual([900, 2000, 2000, 2000, 2000]);
+    k = pay(k, 1100); // ₹900 finishes EMI 1, ₹200 into EMI 2
+    expect(k.slice(0, 5).map(leftRs)).toEqual([0, 1800, 2000, 2000, 2000]);
+    k = pay(k, 5000); // ₹1,800 EMI 2 + ₹2,000 EMI 3 + ₹1,200 ahead into EMI 4
+    expect(k.slice(0, 5).map(leftRs)).toEqual([0, 0, 0, 800, 2000]);
+    expect(scheduleDuePaise({ installments: k })).toBe(rs(20000 - 7200));
+  });
+
+  test('₹3,000 when ₹2,000 is due: EMI 1 paid, ₹1,000 ahead into EMI 2', () => {
+    const k = pay(loan2000(), 3000);
+    expect(k.slice(0, 3).map(leftRs)).toEqual([0, 1000, 2000]);
+  });
+
+  test('never more than the whole loan still due', () => {
+    const k = pay(loan2000(), 19000);
+    expect(() => pay(k, 1000.01)).toThrow('more than the EMIs still due (₹1000.00)');
+  });
+});

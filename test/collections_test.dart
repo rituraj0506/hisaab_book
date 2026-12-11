@@ -172,11 +172,14 @@ Map<String, dynamic> dueJson({
   bool late = true,
   double amount = 2200,
   double penaltyLeft = 0,
+  String? purpose,
+  String? purposeOther,
 }) => {
   'loan': {
     ...savedJson(id: id, name: name, number: number),
     'asset': vehicle == null ? null : {'vehicleNumber': vehicle},
-    'purpose': vehicle == null ? null : 'e_rickshaw',
+    'purpose': purpose ?? (vehicle == null ? null : 'e_rickshaw'),
+    'purposeOther': purposeOther,
     'penaltyLeft': penaltyLeft,
   },
   'kishte': late
@@ -353,10 +356,7 @@ void main() {
       expect(DuesDates.of(DuesPreset.today, t), DuesDates(DuesPreset.today, DateTime(2027, 1, 20), DateTime(2027, 1, 20)));
       expect(DuesDates.of(DuesPreset.allLate, t).from, isNull);
       expect(DuesDates.of(DuesPreset.allLate, t).to, DateTime(2027, 1, 19));
-      expect(DuesDates.of(DuesPreset.nextWeek, t).from, DateTime(2027, 1, 21));
-      expect(DuesDates.of(DuesPreset.nextWeek, t).to, DateTime(2027, 1, 27));
-      final m = DuesDates.of(DuesPreset.thisMonth, DateTime(2028, 2, 10));
-      expect([m.from, m.to], [DateTime(2028, 2, 1), DateTime(2028, 2, 29)]);
+      final m = DuesDates(DuesPreset.range, DateTime(2028, 2, 1), DateTime(2028, 2, 29));
       expect(DuesDates.of(DuesPreset.today, t).text, '20/01/2027');
       expect(m.text, '01/02/2028 – 29/02/2028');
       expect(DuesDates.of(DuesPreset.allLate, t).text, 'Till 19/01/2027');
@@ -386,22 +386,31 @@ void main() {
       expect(adapter.requests.last.queryParameters, {'mode': 'overdue', 'to': '2026-12-01', 'limit': 30, 'cursor': 'c9'});
     });
 
-    test('cubit: switching mode keeps a picked range; Today ↔ All late; a range is capped at a year', () async {
+    test('cubit: Today on Collect, All late on Overdue; ✕ goes back; a range is capped at a year', () async {
       final repo = FakeCollectionsRepository({});
       final c = DuesCubit(repo, today: DateTime(2027, 1, 20));
       expect(c.state.dates.preset, DuesPreset.today);
-      c.selectMode(DuesMode.overdue);
-      expect(c.state.dates.preset, DuesPreset.allLate);
-      c.selectRange(DateTime(2026, 12, 1), DateTime(2026, 12, 31));
-      c.selectMode(DuesMode.collect);
-      expect(c.state.dates, DuesDates(DuesPreset.range, DateTime(2026, 12, 1), DateTime(2026, 12, 31)));
+      expect(c.isDefault, isTrue);
       c.selectRange(DateTime(2025, 1, 1), DateTime(2027, 1, 1));
       expect(c.state.dates.to, DateTime(2026, 1, 2)); // 366 days
+      expect(c.isDefault, isFalse);
       c.selectDate(DateTime(2026, 12, 2, 18));
       expect(c.state.dates, DuesDates(DuesPreset.date, DateTime(2026, 12, 2), DateTime(2026, 12, 2)));
       await Future<void>.delayed(Duration.zero);
       expect(repo.duesCalls.last.from, DateTime(2026, 12, 2));
+      c.resetDates();
+      expect(c.state.dates, DuesDates.of(DuesPreset.today, DateTime(2027, 1, 20)));
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.duesCalls.last.from, DateTime(2027, 1, 20));
       await c.close();
+
+      final o = DuesCubit(repo, mode: DuesMode.overdue, today: DateTime(2027, 1, 20));
+      expect(o.state.dates.preset, DuesPreset.allLate);
+      o.selectDate(DateTime(2027, 1, 5));
+      o.resetDates();
+      expect(o.state.dates.preset, DuesPreset.allLate);
+      expect(o.state.dates.from, isNull);
+      await o.close();
     });
   });
 
@@ -417,7 +426,7 @@ void main() {
       expect(find.text('Collect payment'), findsOneWidget); // title
       final now = DateTime.now();
       final todayText = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
-      expect(tester.widget<Text>(find.byKey(const Key('dues-dates'))).data, todayText);
+      expect(tester.widget<Text>(find.byKey(const Key('dues-dates'))).data, 'Today · $todayText');
       expect(tester.widget<Text>(find.byKey(const Key('dues-total'))).data, '₹2,200');
       expect(find.text('2 loans · 2 EMIs'), findsOneWidget);
       // Vehicle number on top only where the loan has one; never "Reg. No.".
@@ -427,51 +436,92 @@ void main() {
         expect(find.text(label), findsNWidgets(2), reason: label);
       }
       expect(find.text('Loan-2'), findsOneWidget);
+      // What the loan was for: only where it was chosen (Loan-2 is an older loan).
+      expect(find.text('Loan for'), findsOneWidget);
+      expect(find.text('E-rickshaw'), findsOneWidget);
       expect(find.text('Collect ₹1,100'), findsNWidgets(2));
       expect(repo.duesCalls.single.mode, DuesMode.collect);
-      // Old tabs are gone.
-      expect(find.text('Next 7 days'), findsOneWidget); // a date chip now, not a tab
-      expect(find.text('Late'), findsNothing);
+      // Simple (owner, 11 Dec 2026): no mode tabs, no preset chips; one date box + Range.
+      for (final gone in ['To collect', 'Overdue', 'Next 7 days', 'This month', 'All late', 'Pick date', 'Pick range', 'Late']) {
+        expect(find.text(gone), findsNothing, reason: gone);
+      }
+      expect(find.byType(SegmentedButton<DuesMode>), findsNothing);
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.byKey(const Key('dues-date-box')), findsOneWidget);
+      expect(find.text('Range'), findsOneWidget);
+      expect(find.byKey(const Key('dues-dates-clear')), findsNothing); // already today
     });
 
-    testWidgets('Overdue tile: all late EMIs, days late in red; switch to To collect', (tester) async {
+    testWidgets('Overdue tile: all late EMIs, days late in red; no To collect tab', (tester) async {
       final repo = FakeCollectionsRepository({}, dues: {DuesMode.overdue: [dueJson()]});
       await pumpCollections(tester, repo, view: CollectionView.overdue);
       expect(find.text('Overdue'), findsWidgets);
       expect(repo.duesCalls.single.mode, DuesMode.overdue);
-      expect(repo.duesCalls.single.from, isNull); // every late kisht
+      expect(repo.duesCalls.single.from, isNull); // every late EMI
+      expect(tester.widget<Text>(find.byKey(const Key('dues-dates'))).data, 'All late EMIs');
       expect(find.text('Late amount'), findsOneWidget);
       expect(find.text('2 EMIs · 03/01 – 04/01 · 2 days late'), findsOneWidget);
-      await tester.tap(find.text('To collect'));
-      await tester.pumpAndSettle();
-      expect(repo.duesCalls.last.mode, DuesMode.collect);
-      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('To collect'), findsNothing);
+      expect(find.byKey(const Key('dues-dates-clear')), findsNothing);
     });
 
-    testWidgets('Due This Week tile opens the next 7 days; This month asks the whole month', (tester) async {
+    testWidgets('an old "upcoming" link just opens Collect payment on Today', (tester) async {
+      // "Due This Week" was removed from Home (owner, 11 Dec 2026); nothing breaks if asked.
       final repo = FakeCollectionsRepository({});
       await pumpCollections(tester, repo, view: CollectionView.upcoming);
       final now = DateTime.now();
       final t = DateTime(now.year, now.month, now.day);
-      expect(repo.duesCalls.single.from, t.add(const Duration(days: 1)));
-      expect(repo.duesCalls.single.to, t.add(const Duration(days: 7)));
-      await tester.tap(find.text('This month'));
-      await tester.pumpAndSettle();
-      expect(repo.duesCalls.last.from, DateTime(t.year, t.month));
-      expect(repo.duesCalls.last.to, DateTime(t.year, t.month + 1, 0));
+      expect(repo.duesCalls.single.mode, DuesMode.collect);
+      expect(repo.duesCalls.single.from, t);
+      expect(repo.duesCalls.single.to, t);
       expect(find.textContaining('Nothing to collect on'), findsOneWidget);
+      expect(find.byKey(const Key('dues-dates-clear')), findsNothing);
     });
 
-    testWidgets('Pick date opens a calendar; Pick range opens a range picker', (tester) async {
-      await pumpCollections(tester, FakeCollectionsRepository({}));
-      await tester.tap(find.text('Pick date'));
+    testWidgets('date box: one date from the calendar; Range: from–to; ✕ back to Today', (tester) async {
+      final repo = FakeCollectionsRepository({});
+      await pumpCollections(tester, repo);
+      final now = DateTime.now();
+      final t = DateTime(now.year, now.month, now.day);
+      String d(DateTime x) => '${x.day.toString().padLeft(2, '0')}/${x.month.toString().padLeft(2, '0')}/${x.year}';
+
+      // One date: tap the box, choose the 1st of the month.
+      await tester.tap(find.byKey(const Key('dues-date-box')));
       await tester.pumpAndSettle();
       expect(find.byType(DatePickerDialog), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      final first = DateTime(t.year, t.month, t.day == 1 ? 2 : 1);
+      await tester.tap(find.text('${first.day}').last);
+      await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pick range'));
+      expect(repo.duesCalls.last.from, first);
+      expect(repo.duesCalls.last.to, first);
+      expect(tester.widget<Text>(find.byKey(const Key('dues-dates'))).data, d(first));
+
+      // ✕ back to today.
+      await tester.tap(find.byKey(const Key('dues-dates-clear')));
+      await tester.pumpAndSettle();
+      expect(repo.duesCalls.last.from, t);
+      expect(tester.widget<Text>(find.byKey(const Key('dues-dates'))).data, 'Today · ${d(t)}');
+
+      // Range opens the range picker.
+      await tester.tap(find.text('Range'));
       await tester.pumpAndSettle();
       expect(find.byType(DateRangePickerDialog), findsOneWidget);
+    });
+
+    testWidgets('cards say what the loan was for: Business, the lender\'s own text for Other', (tester) async {
+      final repo = FakeCollectionsRepository({}, dues: {
+        DuesMode.overdue: [
+          dueJson(purpose: 'business'),
+          dueJson(id: 'l2', name: 'Amit', number: 'Loan-2', purpose: 'other', purposeOther: 'Shop goods'),
+          dueJson(id: 'l3', name: 'Ravi', number: 'Loan-3'),
+        ],
+      });
+      await pumpCollections(tester, repo, view: CollectionView.overdue);
+      expect(find.text('Loan for'), findsNWidgets(2));
+      expect(find.text('Business'), findsOneWidget);
+      expect(find.text('Shop goods'), findsOneWidget);
+      expect(find.text('Ravi'), findsOneWidget); // no purpose: card still fine, no "Loan for"
     });
 
     testWidgets('search waits for typing to stop; a vehicle number is sent as typed', (tester) async {

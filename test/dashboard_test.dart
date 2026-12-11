@@ -241,7 +241,8 @@ void main() {
       );
       expect(find.text('Due today'), findsOneWidget);
       expect(find.text('₹4,400'), findsOneWidget);
-      expect(find.text('Next 7 days'), findsOneWidget);
+      // Repeats removed (owner, 11 Dec 2026): no "Next 7 days" box, no "Due This Week" tile.
+      expect(find.text('Next 7 days'), findsNothing);
       expect(find.text('Collected today ₹3,300 · 1 payment'), findsOneWidget);
       expect(find.text('₹19,500'), findsOneWidget); // given this month
       expect(find.text('1 with loans'), findsOneWidget);
@@ -286,7 +287,10 @@ void main() {
       );
       expect(badge('Collect Payment', '1'), findsOneWidget);
       expect(badge('Overdue', '2'), findsOneWidget);
-      expect(badge('Due This Week', '3'), findsOneWidget);
+      expect(find.text('Due This Week'), findsNothing);
+      for (final tile in ['Add Borrower', 'Collect Payment', 'Borrowers', 'Overdue', 'PDF / Excel', 'Reports', 'Graphs']) {
+        expect(find.text(tile), findsWidgets, reason: tile);
+      }
     });
 
     testWidgets(

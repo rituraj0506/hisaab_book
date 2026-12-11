@@ -147,6 +147,14 @@ void main() {
       });
     }
 
+    test('lender line: name and mobile on PDF and Excel; just the name without one', () {
+      ReportPdfInput withMobile(String? m) =>
+          ReportPdfInput(type: ReportType.collection, lender: 'Ramesh Traders', lenderMobile: m, generatedAt: DateTime(2027));
+      expect(withMobile('9876543210').lenderLine, 'Ramesh Traders · Mobile: 9876543210');
+      expect(withMobile(null).lenderLine, 'Ramesh Traders');
+      expect(withMobile('  ').lenderLine, 'Ramesh Traders');
+    });
+
     test('styles: as many cell formats as the writer uses', () {
       final styles = XmlDocument.parse(
         unzip(
@@ -316,6 +324,7 @@ void main() {
             theme: AppTheme.light,
             home: ReportPdfPage(
               lender: 'Ramesh Traders',
+              lenderMobile: '9876543210',
               today: DateTime(2027, 1, 20),
               share: (bytes, name, format) async =>
                   shared.add((bytes, name, format)),
@@ -338,6 +347,8 @@ void main() {
       final (bytes, name, format) = shared.single;
       expect(name, 'hisabbook_collection_2027-01-20.xlsx');
       expect(format, ReportFormat.excel);
+      // The lender's mobile under the title, so the file can be used to call.
+      expect(cells(bytes)['A2']!.value, 'Ramesh Traders · Mobile: 9876543210');
       expect(
         format.mimeType,
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

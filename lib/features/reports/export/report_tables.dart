@@ -10,6 +10,7 @@ class ReportPdfInput {
   const ReportPdfInput({
     required this.type,
     required this.lender,
+    this.lenderMobile,
     required this.generatedAt,
     this.statement,
     this.par,
@@ -20,6 +21,13 @@ class ReportPdfInput {
 
   /// Shown at the top ("Ramesh Traders").
   final String lender;
+
+  /// The lender's mobile, so whoever holds the report can call (owner, 11 Dec 2026).
+  final String? lenderMobile;
+
+  /// "Ramesh Traders · Mobile: 98…" (just the name when there is no mobile).
+  String get lenderLine =>
+      (lenderMobile ?? '').trim().isEmpty ? lender : '$lender · Mobile: ${lenderMobile!.trim()}';
   final DateTime generatedAt;
   final ReportStatement? statement;
   final ParReport? par;
