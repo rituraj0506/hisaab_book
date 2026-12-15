@@ -58,7 +58,7 @@ Future<void> pumpApp(WidgetTester tester, {required bool loggedIn}) async {
       ],
       child: BlocProvider(
         create: (_) => AuthCubit(AuthRepositoryImpl(client: client, storage: storage)),
-        child: HisabBookApp(loggedIn: loggedIn),
+        child: AkFinanceApp(loggedIn: loggedIn),
       ),
     ),
   );

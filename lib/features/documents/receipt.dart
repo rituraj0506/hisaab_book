@@ -118,9 +118,9 @@ class ReceiptData {
     ];
   }
 
-  /// "hisabbook_receipt_R-0001.pdf"
+  /// "akfinance_receipt_R-0001.pdf"
   String get fileName =>
-      'hisabbook_receipt_${payment.receiptNo ?? payment.id}.pdf';
+      'akfinance_receipt_${payment.receiptNo ?? payment.id}.pdf';
 
   /// The receipt as a WhatsApp / SMS message.
   String toText() {
@@ -192,7 +192,7 @@ Future<Uint8List> buildReceiptPdf(
     compress: compress,
     title: 'Receipt ${r.payment.receiptNo ?? ''}'.trim(),
     author: r.lender.name,
-    creator: 'HisabBook',
+    creator: 'AK Finance',
   );
   pw.Widget row(
     String label,
@@ -385,7 +385,7 @@ Future<Uint8List> buildReceiptPdf(
           pw.Spacer(),
           pw.Divider(color: _line),
           pw.Text(
-            'This is a computer-generated receipt.${r.lender.mobile == null ? '' : ' Questions? Call ${r.lender.name}: ${r.lender.mobile}'} · HisabBook',
+            'This is a computer-generated receipt.${r.lender.mobile == null ? '' : ' Questions? Call ${r.lender.name}: ${r.lender.mobile}'} · AK Finance',
             textAlign: pw.TextAlign.center,
             style: const pw.TextStyle(fontSize: 8, color: _muted),
           ),

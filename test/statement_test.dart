@@ -203,11 +203,11 @@ void main() {
     test('file names', () {
       expect(
         statementFileName(loanStatement()),
-        'hisabbook_loan_statement_Sandeep_2027-01-05.pdf',
+        'akfinance_loan_statement_Sandeep_2027-01-05.pdf',
       );
       expect(
         statementFileName(borrowerStatement()),
-        'hisabbook_statement_Sandeep_Kumar_2027-01-05.pdf',
+        'akfinance_statement_Sandeep_Kumar_2027-01-05.pdf',
       );
     });
 
@@ -301,7 +301,7 @@ void main() {
       expect(find.text('Total left'), findsOneWidget);
 
       await sharePdf(tester);
-      expect(pdfs.single.$2, 'hisabbook_loan_statement_Sandeep_2027-01-05.pdf');
+      expect(pdfs.single.$2, 'akfinance_loan_statement_Sandeep_2027-01-05.pdf');
       await tester.tap(find.text('Share as text (WhatsApp)'));
       await tester.pumpAndSettle();
       expect(texts.single, startsWith('*Loan statement*'));

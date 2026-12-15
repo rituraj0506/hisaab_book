@@ -140,7 +140,7 @@ void main() {
       ]);
       expect(r.balanceLines.last.$2, '₹9,833.33 (1 EMI)');
       expect(r.when, '5 Jan 2027, 5:42 PM');
-      expect(r.fileName, 'hisabbook_receipt_R-0007.pdf');
+      expect(r.fileName, 'akfinance_receipt_R-0007.pdf');
     });
 
     test('penalty receipt; settled loan; older payment without balance', () {
@@ -330,7 +330,7 @@ void main() {
         expect(find.text('Receipt R-0001'), findsOneWidget);
         expect(find.text('Five thousand rupees only'), findsOneWidget);
         await sharePdf(tester);
-        expect(pdfs.single.$2, 'hisabbook_receipt_R-0001.pdf');
+        expect(pdfs.single.$2, 'akfinance_receipt_R-0001.pdf');
         expect(latin1.decode(pdfs.single.$1.sublist(0, 5)), '%PDF-');
 
         await tester.tap(find.text('Share as text (WhatsApp)'));

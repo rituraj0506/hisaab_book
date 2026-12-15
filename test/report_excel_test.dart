@@ -275,7 +275,7 @@ void main() {
             DateTime(2027, 1, 5),
             extension: 'xlsx',
           ),
-          'hisabbook_profit_2027-01-05.xlsx',
+          'akfinance_profit_2027-01-05.xlsx',
         );
         expect(
           cells(buildReportXlsx(inputFor(ReportType.kamai)))['A1']!.value,
@@ -345,7 +345,7 @@ void main() {
 
       expect(repo.statementCalls.single.$1, ReportType.collection);
       final (bytes, name, format) = shared.single;
-      expect(name, 'hisabbook_collection_2027-01-20.xlsx');
+      expect(name, 'akfinance_collection_2027-01-20.xlsx');
       expect(format, ReportFormat.excel);
       // The lender's mobile under the title, so the file can be used to call.
       expect(cells(bytes)['A2']!.value, 'Ramesh Traders · Mobile: 9876543210');

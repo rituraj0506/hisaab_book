@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B50F0"/>
+      <stop offset="0.55" stop-color="#3730A3"/>
+      <stop offset="1" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.25" cy="0.15" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#F59E0B"/>
+      <stop offset="1" stop-color="#FDE68A"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="230" fill="url(#glow)"/>
+  <g transform="translate(512 512) scale(1) translate(-512 -512)">
+  <g transform="translate(-128 0)">
+    <polygon fill="#FFFFFF" points="282,700 404,326 484,326 606,700 524,700 444,450 364,700"/>
+    <rect fill="#FFFFFF" x="684" y="326" width="80" height="374"/>
+    <polygon fill="#FFFFFF" points="684,590 908,326 1006,326 764,612 684,640"/>
+    <polygon fill="#FFFFFF" points="792,506 1010,700 900,700 724,584"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M300 628 L398 566 L452 598 L566 498" stroke="#1E1B4B" stroke-opacity="0.35" stroke-width="46" transform="translate(4 10)"/>
+      <path d="M300 628 L398 566 L452 598 L566 498" stroke="url(#gold)" stroke-width="40"/>
+    </g>
+    <polygon points="530,470 624,442 600,536" fill="url(#gold)" stroke="url(#gold)" stroke-width="14" stroke-linejoin="round"/>
+  </g></g>
+</svg>

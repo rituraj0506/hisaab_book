@@ -20,16 +20,21 @@ class LoginHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 56,
-            height: 56,
             decoration: BoxDecoration(
-              color: AppColors.primary,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.25),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
+                ),
+              ],
             ),
-            child: const Icon(
-              Icons.currency_rupee_rounded,
-              color: Colors.white,
-              size: 30,
+            child: Image.asset(
+              'assets/branding/logo.png',
+              width: 64,
+              height: 64,
+              semanticLabel: 'AK Finance logo',
             ),
           ),
           const SizedBox(height: 20),
@@ -39,7 +44,7 @@ class LoginHeader extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'HisabBook',
+            'AK Finance',
             style: TextStyle(
               fontSize: 34,
               fontWeight: FontWeight.w800,

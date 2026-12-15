@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Colors from the HisabBook design canvas.
+/// Colors from the AK Finance design canvas.
 class AppColors {
   AppColors._();
 

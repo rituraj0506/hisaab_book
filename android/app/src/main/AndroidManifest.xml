@@ -1,8 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Needed to call the HisabBook API in release builds. -->
+    <!-- Needed to call the AK Finance API in release builds. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="hisabbook"
+        android:label="AK Finance"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

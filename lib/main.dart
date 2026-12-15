@@ -58,7 +58,7 @@ Future<void> main() async {
       ],
       child: BlocProvider.value(
         value: authCubit,
-        child: HisabBookApp(
+        child: AkFinanceApp(
           loggedIn: authCubit.state.status == AuthStatus.authenticated,
         ),
       ),
@@ -66,15 +66,15 @@ Future<void> main() async {
   );
 }
 
-class HisabBookApp extends StatelessWidget {
-  const HisabBookApp({super.key, required this.loggedIn});
+class AkFinanceApp extends StatelessWidget {
+  const AkFinanceApp({super.key, required this.loggedIn});
 
   final bool loggedIn;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'HisabBook',
+      title: 'AK Finance',
       debugShowCheckedModeBanner: false,
 
       theme: AppTheme.light,

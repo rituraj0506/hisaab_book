@@ -215,7 +215,7 @@ void main() {
       await make();
       expect(repo.allLoansAsked.last, isTrue);
       expect(repo.statementCalls.last.$1, ReportType.interest);
-      expect(shared.last, 'hisabbook_interest_2027-01-20.pdf');
+      expect(shared.last, 'akfinance_interest_2027-01-20.pdf');
       // Let the "ready" message time out while the page is still there.
       await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();

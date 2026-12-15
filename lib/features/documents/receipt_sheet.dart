@@ -41,7 +41,7 @@ class ReceiptSheet extends StatefulWidget {
     } catch (_) {
       // No account in this tree (tests): a plain heading.
     }
-    return const ReceiptLender(name: 'HisabBook');
+    return const ReceiptLender(name: 'AK Finance');
   }
 
   static Future<void> show(

@@ -126,7 +126,7 @@ class AppRoutes {
       reportPdf => Builder(
         builder: (context) => ReportPdfPage(
           lender:
-              context.read<AuthCubit>().state.user?.displayName ?? 'HisabBook',
+              context.read<AuthCubit>().state.user?.displayName ?? 'AK Finance',
           lenderMobile: context.read<AuthCubit>().state.user?.mobile,
           initialType: args as ReportType? ?? ReportType.collection,
         ),

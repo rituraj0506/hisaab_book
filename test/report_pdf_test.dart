@@ -154,7 +154,7 @@ void main() {
       expect(ReportRange.custom.range(today), isNull);
       expect(
         reportFileName(ReportType.collection, DateTime(2027, 1, 5)),
-        'hisabbook_collection_2027-01-05.pdf',
+        'akfinance_collection_2027-01-05.pdf',
       );
     });
   });
@@ -281,7 +281,7 @@ void main() {
           DateTime(2026, 12, 1),
           DateTime(2026, 12, 31),
         ));
-        expect(shared.single.$2, 'hisabbook_collection_2027-01-20.pdf');
+        expect(shared.single.$2, 'akfinance_collection_2027-01-20.pdf');
         expect(latin1.decode(shared.single.$1.sublist(0, 5)), '%PDF-');
         expect(find.text('Collection PDF is ready'), findsOneWidget);
       },
@@ -294,7 +294,7 @@ void main() {
       expect(find.text('As of today, 20 Jan 2027.'), findsOneWidget);
       await make(tester);
       expect(repo.statementCalls.single.$1, ReportType.overdue);
-      expect(shared.single.$2, 'hisabbook_overdue_2027-01-20.pdf');
+      expect(shared.single.$2, 'akfinance_overdue_2027-01-20.pdf');
     });
 
     testWidgets('PAR and Kamai use their own reports', (tester) async {
@@ -316,7 +316,7 @@ void main() {
       shared.clear();
       await make(tester);
       expect(repo.calls.last.$1, KamaiPeriod.year);
-      expect(shared.single.$2, 'hisabbook_profit_2027-01-20.pdf');
+      expect(shared.single.$2, 'akfinance_profit_2027-01-20.pdf');
     });
 
     testWidgets(

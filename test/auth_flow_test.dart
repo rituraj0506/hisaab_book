@@ -26,7 +26,7 @@ import 'package:hisabbook/features/payments/data/payments_repository_impl.dart';
 import 'package:hisabbook/features/payments/domain/payments_repository.dart';
 import 'package:hisabbook/features/reports/data/reports_repository_impl.dart';
 import 'package:hisabbook/features/reports/domain/reports_repository.dart';
-import 'package:hisabbook/main.dart' show HisabBookApp;
+import 'package:hisabbook/main.dart' show AkFinanceApp;
 
 import 'auth_test.dart' show session, userJson;
 import 'dashboard_test.dart' show HomeServer;
@@ -135,7 +135,7 @@ Future<void> pumpApp(
       ],
       child: BlocProvider.value(
         value: cubit,
-        child: HisabBookApp(
+        child: AkFinanceApp(
           loggedIn: cubit.state.status == AuthStatus.authenticated,
         ),
       ),

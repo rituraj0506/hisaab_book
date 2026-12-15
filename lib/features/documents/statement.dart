@@ -12,7 +12,7 @@ import '../payments/data/models/payment_models.dart';
 import 'receipt.dart' show ReceiptLender, loanAssetLines;
 import 'statement_models.dart';
 
-/// "hisabbook_statement_Sandeep_2027-01-05.pdf"
+/// "akfinance_statement_Sandeep_2027-01-05.pdf"
 String statementFileName(Statement s) {
   final name = s.borrowerName
       .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
@@ -20,7 +20,7 @@ String statementFileName(Statement s) {
   final d = s.asOf;
   String two(int n) => n.toString().padLeft(2, '0');
   final which = s.forBorrower ? 'statement' : 'loan_statement';
-  return 'hisabbook_${which}_${name.isEmpty ? 'borrower' : name}_${d.year}-${two(d.month)}-${two(d.day)}.pdf';
+  return 'akfinance_${which}_${name.isEmpty ? 'borrower' : name}_${d.year}-${two(d.month)}-${two(d.day)}.pdf';
 }
 
 String _status(LoanPreview l) => switch (l.status) {
@@ -151,7 +151,7 @@ Future<Uint8List> buildStatementPdf(
     compress: compress,
     title: '$title · ${s.borrowerName}',
     author: lender.name,
-    creator: 'HisabBook',
+    creator: 'AK Finance',
   );
 
   pw.Widget cell(
@@ -434,7 +434,7 @@ Future<Uint8List> buildStatementPdf(
         children: [
           pw.Expanded(
             child: pw.Text(
-              'This is a computer-generated statement. · HisabBook',
+              'This is a computer-generated statement. · AK Finance',
               style: const pw.TextStyle(fontSize: 7.5, color: _muted),
             ),
           ),

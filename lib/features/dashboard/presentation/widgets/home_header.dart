@@ -38,23 +38,16 @@ class HomeHeader extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 26,
-                        height: 26,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.currency_rupee_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
+                      Image.asset(
+                        'assets/branding/logo.png',
+                        width: 28,
+                        height: 28,
+                        semanticLabel: 'AK Finance logo',
                       ),
                       const SizedBox(width: 8),
                       const Flexible(
                         child: Text(
-                          'HisabBook',
+                          'AK Finance',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

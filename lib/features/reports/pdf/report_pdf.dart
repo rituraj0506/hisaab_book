@@ -18,13 +18,13 @@ Future<({pw.Font regular, pw.Font bold})> loadReportFonts() async => (
   bold: pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-Bold.ttf')),
 );
 
-/// "hisabbook_collection_2027-01-31.pdf" (or .xlsx).
+/// "akfinance_collection_2027-01-31.pdf" (or .xlsx).
 String reportFileName(
   ReportType type,
   DateTime day, {
   String extension = 'pdf',
 }) =>
-    'hisabbook_${type == ReportType.kamai ? 'profit' : type.api}_${day.year}-${_two(day.month)}-${_two(day.day)}.$extension';
+    'akfinance_${type == ReportType.kamai ? 'profit' : type.api}_${day.year}-${_two(day.month)}-${_two(day.day)}.$extension';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -43,9 +43,9 @@ Future<Uint8List> buildReportPdf(
   final tables = reportTables(input);
   final doc = pw.Document(
     compress: compress,
-    title: '${tables.title} · HisabBook',
+    title: '${tables.title} · AK Finance',
     author: input.lender,
-    creator: 'HisabBook',
+    creator: 'AK Finance',
   );
 
   doc.addPage(
@@ -62,7 +62,7 @@ Future<Uint8List> buildReportPdf(
         alignment: pw.Alignment.centerRight,
         margin: const pw.EdgeInsets.only(top: 8),
         child: pw.Text(
-          'HisabBook · ${tables.title} · page ${context.pageNumber} of ${context.pagesCount}',
+          'AK Finance · ${tables.title} · page ${context.pageNumber} of ${context.pagesCount}',
           style: const pw.TextStyle(fontSize: 8, color: _muted),
         ),
       ),

@@ -34,7 +34,7 @@ class AccountSheet extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Logout?'),
-        content: const Text('You will need to log in again to use HisabBook.'),
+        content: const Text('You will need to log in again to use AK Finance.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),

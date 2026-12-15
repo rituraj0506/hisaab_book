@@ -69,7 +69,7 @@ class _LoginPageState extends State<LoginPage> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   const Text(
-                    'New to HisabBook?',
+                    'New to AK Finance?',
                     style: TextStyle(color: AppColors.textSecondary),
                   ),
                   TextButton(
