@@ -54,4 +54,9 @@ async function getOne(req, res) {
   return ApiResponse.ok(res, { loan });
 }
 
-module.exports = { preview, nextNumber, create, list, counts, getOne, updateAsset };
+async function dealers(req, res) {
+  const list = await loanService.listDealers(req.user.id);
+  return ApiResponse.ok(res, { dealers: list });
+}
+
+module.exports = { preview, nextNumber, create, list, counts, getOne, updateAsset, dealers };

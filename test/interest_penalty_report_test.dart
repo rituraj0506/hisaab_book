@@ -68,8 +68,10 @@ void main() {
       expect(s.headers, [
         'Customer',
         'Mobile',
+        'Address',
         'Loan',
         'For',
+        'Assigned to',
         'Status',
         'Total',
         'Paid',
@@ -79,11 +81,15 @@ void main() {
       final first = s.rows.map((r) => cellText(r.first)).toList();
       expect(first, ['Amit', 'Amit', 'Subtotal · Amit', 'Sandeep']);
       expect(s.strongRows, {2});
-      expect(cellText(s.rows[2][2]), '2 loans');
-      expect(cellText(s.rows[2][5]), cellText(const MoneyCell(27000)));
-      expect(cellText(s.rows[2][8]), cellText(const MoneyCell(24000)));
+      expect(cellText(s.rows[2][3]), '2 loans');
+      expect(cellText(s.rows[2][7]), cellText(const MoneyCell(27000)));
+      expect(cellText(s.rows[2][10]), cellText(const MoneyCell(24000)));
       expect(cellText(s.total!.first), 'Total');
-      expect(cellText(s.total![8]), cellText(const MoneyCell(24000)));
+      expect(cellText(s.total![10]), cellText(const MoneyCell(24000)));
+      // Every row (loan, subtotal, total) has a cell per column.
+      for (final r in [...s.rows, s.total!]) {
+        expect(r.length, s.headers.length);
+      }
       final labels = [for (final (l, _) in t.summary) l];
       expect(labels, contains('Interest left'));
     });
@@ -131,11 +137,11 @@ void main() {
       final amit = rowOf(c, 'Amit');
       final sub = rowOf(c, 'Subtotal · Amit');
       final total = rowOf(c, 'Total');
-      expect(c['F$amit']!.style, '5'); // normal money
-      expect(c['F$sub']!.style, '10'); // bold money
-      expect(c['F$sub']!.value, '27000');
-      expect(c['I$total']!.value, '24000');
-      expect(c['I$total']!.style, '10');
+      expect(c['H$amit']!.style, '5'); // normal money
+      expect(c['H$sub']!.style, '10'); // bold money
+      expect(c['H$sub']!.value, '27000');
+      expect(c['K$total']!.value, '24000');
+      expect(c['K$total']!.style, '10');
       // Mobile stays text.
       expect(c['B$amit']!.type, 'inlineStr');
     });

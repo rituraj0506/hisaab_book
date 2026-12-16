@@ -11,6 +11,7 @@ const {
   MAX_COUNT,
 } = require('./engine');
 const { assetCreateFields } = require('./loan.asset');
+const { assignedToQuery } = require('./loan.dealer');
 
 const MAX_PRINCIPAL = 100000000; // ₹10 crore
 
@@ -139,6 +140,8 @@ const emiTerms = z.object({
   frequency: z.enum(Object.values(FREQUENCY), { error: 'Choose daily, weekly or monthly' }),
   weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   firstDueOn: dateOnly.optional(),
+  // First EMI later than usual: true = no interest for the extra days (EMI stays as usual).
+  firstDueGrace: z.boolean().optional(),
 });
 
 const byajInterest = z.object({
@@ -216,6 +219,8 @@ const listLoansQuery = z.object({
   cursor: objectId('cursor').optional(),
   // Only open vehicle loans still waiting for their vehicle number.
   numberPending: z.enum(['true'], { error: 'numberPending can only be true' }).optional(),
+  // "self" = the lender's own loans, or a dealer name (any case / spacing).
+  assignedTo: assignedToQuery.optional(),
 });
 
 // Sent by the app as a header so a double tap or a retry never makes two loans.

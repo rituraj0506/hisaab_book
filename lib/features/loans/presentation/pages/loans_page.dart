@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../borrowers/presentation/widgets/borrowers_empty_state.dart';
 import '../../data/models/loan_preview.dart';
+import '../../../reports/domain/reports_repository.dart';
 import '../cubits/loans_list_cubit.dart';
 import '../widgets/loan_card.dart';
 import 'create_loan_page.dart';
@@ -170,6 +171,14 @@ class _LoansPageState extends State<LoansPage> {
                         ],
                       ),
                     ),
+                    // Owner, 16 Dec 2026: the lender's own loans or one dealer's.
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _AssignedToFilter(
+                        value: state.assignedTo,
+                        onChanged: cubit.filterAssignedTo,
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -308,6 +317,91 @@ class _Tab extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Assigned to: All ▾" — opens a list of All, the own business and the
+/// dealers already used on loans (names from the server; offline: no dealers).
+class _AssignedToFilter extends StatelessWidget {
+  const _AssignedToFilter({required this.value, required this.onChanged});
+
+  /// null = all, "self" = own loans, else a dealer name.
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  static const _self = 'self';
+
+  String get _label => switch (value) {
+    null => 'All',
+    _self => kOwnBusiness,
+    final name => name,
+  };
+
+  Future<void> _choose(BuildContext context) async {
+    List<String> dealers = const [];
+    try {
+      dealers = await context.read<ReportsRepository>().dealers();
+    } catch (_) {
+      // Offline or no list: All and the own business still work.
+    }
+    if (!context.mounted) return;
+    final picked = await showModalBottomSheet<(String?,)>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheet) {
+        Widget option(String? v, String label) => ListTile(
+          title: Text(label),
+          trailing: v == value
+              ? const Icon(Icons.check_rounded, color: AppColors.primary)
+              : null,
+          onTap: () => Navigator.pop(sheet, (v,)),
+        );
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheet).height * 0.7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text(
+                  'Assigned to',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+              option(null, 'All'),
+              option(_self, kOwnBusiness),
+              for (final d in dealers) option(d, d),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked != null) onChanged(picked.$1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: ActionChip(
+        key: const Key('loans-assigned-to'),
+        avatar: Icon(
+          Icons.handshake_rounded,
+          size: 18,
+          color: value == null ? AppColors.textSecondary : AppColors.primary,
+        ),
+        label: Text('Assigned to: $_label'),
+        onPressed: () => _choose(context),
       ),
     );
   }

@@ -11,6 +11,7 @@
  */
 const { todayInIndia } = require('../loans/loan.validation');
 const { openLoanRows } = require('../collections/collection.service');
+const { dealerCondition } = require('../loans/loan.dealer');
 
 const PAR_DAYS = [1, 30, 90];
 const BUCKETS = Object.freeze([
@@ -42,9 +43,11 @@ function matches(loan, search) {
  * Totals always cover every open loan; `bucket` / `search` only narrow the list of loans.
  * Without a bucket the list is every late loan.
  */
-async function getPar(ownerId, { bucket, search }) {
+async function getPar(ownerId, { bucket, search, assignedTo }) {
   const today = todayInIndia();
-  const rows = (await openLoanRows(ownerId, today, today)).map((r) => ({
+  // A dealer chosen: the whole report (book, PAR, buckets, list) is about that dealer's loans.
+  const loanFilter = assignedTo ? dealerCondition(assignedTo) : {};
+  const rows = (await openLoanRows(ownerId, today, today, { loanFilter, withAddress: true })).map((r) => ({
     loan: r.loan,
     days: r.loan.daysOverdue,
     balancePaise: toPaise(r.loan.totalOutstanding),
@@ -88,6 +91,7 @@ async function getPar(ownerId, { bucket, search }) {
     par,
     buckets,
     bucket: bucket ?? null,
+    assignedTo: assignedTo ?? null,
     items,
   };
 }

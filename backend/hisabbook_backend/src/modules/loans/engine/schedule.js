@@ -236,7 +236,8 @@ function splitReducing(principalPaise, { rateBps, ratePer }, frequency, n) {
  *   principalPaise, givenOn: 'YYYY-MM-DD',
  *   interest: { mode: 'none'|'rate'|'amount', method: 'flat'|'reducing',
  *               rateBps, ratePer: 'loan'|'year'|'month'|'week', amountPaise },
- *   emi: { count, frequency, firstDueOn?, weekdays? },   // kind 'emi'
+ *   emi: { count, frequency, firstDueOn?, weekdays?,     // kind 'emi'
+ *          firstDueGrace? },  // first EMI later than usual: true = no interest for the extra days
  *   dueOn,                                               // kind 'one_time'
  *   upfrontInterest: false,                              // flat only: interest taken at payout
  * }
@@ -259,6 +260,7 @@ function buildSchedule(input) {
 
   let dates;
   let frequency;
+  let normalDates = null; // the dates with the usual first EMI, when the chosen one is later
   if (kind === LOAN_KIND.ONE_TIME) {
     if (interest.method === METHOD.REDUCING) throw bad('A one-time loan uses flat interest');
     if (!isValidDate(input.dueOn)) throw bad('Due date is not a valid date');
@@ -269,6 +271,10 @@ function buildSchedule(input) {
     const emi = input.emi ?? {};
     frequency = emi.frequency;
     dates = dueDates({ ...emi, givenOn });
+    if (emi.firstDueOn !== undefined) {
+      const usual = dueDates({ ...emi, givenOn, firstDueOn: undefined });
+      if (dates[0] > usual[0]) normalDates = usual;
+    }
     if (interest.method === METHOD.REDUCING && interest.mode === INTEREST_MODE.NONE) {
       interest.method = METHOD.FLAT; // no interest: nothing to reduce
     }
@@ -277,7 +283,21 @@ function buildSchedule(input) {
   const n = dates.length;
   if (principalPaise < n) throw bad('Loan amount is too small for this many EMIs');
   const lastDueOn = dates[n - 1];
-  const days = interestDays({ frequency, givenOn, lastDueOn });
+  const actualDays = interestDays({ frequency, givenOn, lastDueOn });
+  // First EMI later than usual (owner, 16 Dec 2026): with grace the interest is for the days of
+  // the usual schedule, so the EMI stays exactly what it is with the usual first date.
+  const firstDueLateDays = normalDates ? daysBetween(normalDates[0], dates[0]) : 0;
+  const grace = firstDueLateDays > 0 && Boolean(input.emi?.firstDueGrace);
+  const days = grace
+    ? interestDays({ frequency, givenOn, lastDueOn: normalDates[normalDates.length - 1] })
+    : actualDays;
+  // Does the choice change anything? Only flat interest charged per week / month / year.
+  const graceMatters =
+    firstDueLateDays > 0 &&
+    interest.method === METHOD.FLAT &&
+    interest.mode === INTEREST_MODE.RATE &&
+    interest.ratePer !== RATE_PER.LOAN &&
+    interest.rateBps > 0;
 
   let rows;
   let interestPaise;
@@ -301,6 +321,9 @@ function buildSchedule(input) {
     firstDueOn: dates[0],
     lastDueOn,
     interestDays: days,
+    firstDueLateDays, // how many days the first EMI is later than usual (0 = not later)
+    graceMatters, // true when keeping or charging those days changes the interest
+    graceDays: grace && graceMatters ? firstDueLateDays : 0, // days given without interest
     closesIn: monthsAndDays(givenOn, lastDueOn),
     installments,
   };

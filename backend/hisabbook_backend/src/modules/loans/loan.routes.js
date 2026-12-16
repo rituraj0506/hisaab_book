@@ -21,6 +21,8 @@ router.use(asyncHandler(requireAuth));
 router.post('/preview', validate({ body: previewLoanSchema }), asyncHandler(controller.preview));
 router.get('/next-number', asyncHandler(controller.nextNumber));
 router.get('/counts', asyncHandler(controller.counts));
+// Dealer names already used ("Assigned to"), for the report / loans filters.
+router.get('/dealers', asyncHandler(controller.dealers));
 router.post('/', validate({ body: createLoanSchema }), asyncHandler(controller.create));
 router.get('/', validate({ query: listLoansQuery }), asyncHandler(controller.list));
 router.get(

@@ -121,6 +121,8 @@ class FakeLoansRepository implements LoansRepository {
 
   /// The numberPending flag of each list call.
   final pendingAsked = <bool>[];
+  /// The "Assigned to" filter sent with each list call.
+  final assignedToAsked = <String?>[];
 
   /// Saved loans for the list / details screens.
   final saved = <LoanPreview>[];
@@ -136,14 +138,23 @@ class FakeLoansRepository implements LoansRepository {
     String? cursor,
     int limit = 20,
     bool numberPending = false,
+    String? assignedTo,
   }) async {
     listCalls.add((status: status, borrowerId: borrowerId, search: search, cursor: cursor));
     pendingAsked.add(numberPending);
+    assignedToAsked.add(assignedTo);
     if (failListWith != null) throw failListWith!;
     final q = (search ?? '').toLowerCase();
     final all = saved
         .where((l) => status == null || l.status == status)
         .where((l) => borrowerId == null || l.borrowerId == borrowerId)
+        .where(
+          (l) =>
+              assignedTo == null ||
+              (assignedTo == 'self'
+                  ? (l.assignedTo ?? '').isEmpty
+                  : (l.assignedTo ?? '').toLowerCase() == assignedTo.toLowerCase()),
+        )
         .where((l) => !numberPending || l.numberPending)
         .where((l) =>
             q.isEmpty ||
@@ -202,7 +213,7 @@ void main() {
             note: ' shop ',
           )
           .toJson();
-      expect(body['emi'], {'count': 12, 'frequency': 'daily', 'weekdays': [1, 3, 6], 'firstDueOn': '2026-12-05'});
+      expect(body['emi'], {'count': 12, 'frequency': 'daily', 'weekdays': [1, 3, 6], 'firstDueOn': '2026-12-05', 'firstDueGrace': true});
       expect(body['loanNumber'], 'Loan-9');
       expect(body['note'], 'shop');
     });

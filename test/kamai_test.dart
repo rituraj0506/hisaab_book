@@ -401,9 +401,11 @@ class FakeReportsRepository implements ReportsRepository {
     DateTime? from,
     DateTime? to,
     bool allLoans = false,
+    String? assignedTo,
   }) async {
     statementCalls.add((type, from, to));
     allLoansAsked.add(allLoans);
+    assignedToAsked.add(assignedTo);
     if (statementFailWith != null) {
       final e = statementFailWith!;
       statementFailWith = null;
@@ -417,9 +419,23 @@ class FakeReportsRepository implements ReportsRepository {
   final parCalls = <(String?, String)>[];
   Object? parFailWith;
 
+  /// The "Assigned to" filter sent with each statement / risk call.
+  final assignedToAsked = <String?>[];
+
+  /// Dealer names the fake server knows.
+  List<String> dealerNames = const [];
+
   @override
-  Future<ParReport> par({String? bucket, String search = ''}) async {
+  Future<List<String>> dealers() async => dealerNames;
+
+  @override
+  Future<ParReport> par({
+    String? bucket,
+    String search = '',
+    String? assignedTo,
+  }) async {
     parCalls.add((bucket, search));
+    assignedToAsked.add(assignedTo);
     if (parFailWith != null) {
       final e = parFailWith!;
       parFailWith = null;

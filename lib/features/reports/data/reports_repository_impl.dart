@@ -48,11 +48,16 @@ class ReportsRepositoryImpl implements ReportsRepository {
   }
 
   @override
-  Future<ParReport> par({String? bucket, String search = ''}) async {
+  Future<ParReport> par({
+    String? bucket,
+    String search = '',
+    String? assignedTo,
+  }) async {
     final body = await _client.get<Map<String, dynamic>>(
       ApiEndPoint.reportPar,
       query: {
         'bucket': ?bucket,
+        'assignedTo': ?assignedTo,
         if (search.trim().isNotEmpty) 'search': search.trim(),
       },
     );
@@ -72,6 +77,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
     DateTime? from,
     DateTime? to,
     bool allLoans = false,
+    String? assignedTo,
   }) async {
     final body = await _client.get<Map<String, dynamic>>(
       ApiEndPoint.reportStatement,
@@ -80,6 +86,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
         if (type.needsRange && from != null) 'from': LoanDraft.ymd(from),
         if (type.needsRange && to != null) 'to': LoanDraft.ymd(to),
         if (type.hasScope) 'scope': allLoans ? 'all' : 'open',
+        'assignedTo': ?assignedTo,
       },
     );
     final data = body['data'] as Map<String, dynamic>? ?? const {};
@@ -88,5 +95,17 @@ class ReportsRepositoryImpl implements ReportsRepository {
       throw ApiException('Could not read the report. Try again.');
     }
     return ReportStatement.fromJson(statement);
+  }
+
+  @override
+  Future<List<String>> dealers() async {
+    final body = await _client.get<Map<String, dynamic>>(
+      ApiEndPoint.loanDealers,
+    );
+    final data = body['data'] as Map<String, dynamic>? ?? const {};
+    return [
+      for (final d in (data['dealers'] as List? ?? const []))
+        if (d is Map && d['name'] is String) d['name'] as String,
+    ];
   }
 }

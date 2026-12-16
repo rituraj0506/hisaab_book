@@ -78,17 +78,25 @@ class LoanDraft extends Equatable {
     this.frequency = Frequency.monthly,
     this.weekdays = const {0, 1, 2, 3, 4, 5, 6},
     this.firstDueOn,
+    this.firstDueGrace = true,
     this.dueOn,
     this.charges = const [],
     this.chargesCollection = ChargesCollection.deduct,
     this.penaltyAmount = 0,
     this.graceDays = 0,
+    this.dealerChosen = false,
+    this.dealerName = '',
     this.purpose,
     this.purposeOther = '',
     this.vehicleNumber = '',
     this.chassisNumber = '',
     this.assetDetails = '',
   });
+
+  /// Assigned to: false = the lender's own business, true = a dealer typed in
+  /// [dealerName] (client requirement, 16 Dec 2026).
+  final bool dealerChosen;
+  final String dealerName;
 
   /// What the loan is for, and the vehicle / chassis number (may be added later).
   final LoanPurpose? purpose;
@@ -117,6 +125,10 @@ class LoanDraft extends Equatable {
   /// Daily kishte: collection days, 0 = Sunday … 6 = Saturday.
   final Set<int> weekdays;
   final DateTime? firstDueOn;
+
+  /// First EMI later than usual: true = grace, the EMI stays as usual (no
+  /// interest for the extra days). Selected by default (owner, 16 Dec 2026).
+  final bool firstDueGrace;
   final DateTime? dueOn;
 
   final List<LoanCharge> charges;
@@ -164,6 +176,7 @@ class LoanDraft extends Equatable {
     if ((principal ?? 0) <= 0) return 'Enter the loan amount';
     final asset = assetProblem;
     if (asset != null) return asset;
+    if (dealerChosen && dealerName.trim().isEmpty) return 'Enter the dealer name';
     if (kind == LoanKind.byaj) {
       if ((ratePercent ?? 0) <= 0) return 'Enter the interest rate';
       return null;
@@ -203,6 +216,8 @@ class LoanDraft extends Equatable {
       ],
       'chargesCollection': chargesCollection.name,
       'penalty': {'amount': penaltyAmount, 'graceDays': graceDays},
+      if (dealerChosen && dealerName.trim().isNotEmpty)
+        'assignedTo': dealerName.trim(),
       if (purpose != null) 'purpose': purpose!.api,
       if (purpose == LoanPurpose.other && purposeOther.trim().isNotEmpty)
         'purposeOther': purposeOther.trim(),
@@ -243,6 +258,7 @@ class LoanDraft extends Equatable {
         if (frequency == Frequency.daily)
           'weekdays': (weekdays.toList()..sort()),
         if (firstDueOn != null) 'firstDueOn': ymd(firstDueOn!),
+        if (firstDueOn != null) 'firstDueGrace': firstDueGrace,
       };
     } else {
       body['dueOn'] = dueOn == null ? null : ymd(dueOn!);
@@ -267,11 +283,14 @@ class LoanDraft extends Equatable {
     Frequency? frequency,
     Set<int>? weekdays,
     Object? firstDueOn = _keep,
+    bool? firstDueGrace,
     Object? dueOn = _keep,
     List<LoanCharge>? charges,
     ChargesCollection? chargesCollection,
     double? penaltyAmount,
     int? graceDays,
+    bool? dealerChosen,
+    String? dealerName,
     Object? purpose = _keep,
     String? purposeOther,
     String? vehicleNumber,
@@ -297,11 +316,14 @@ class LoanDraft extends Equatable {
       frequency: frequency ?? this.frequency,
       weekdays: weekdays ?? this.weekdays,
       firstDueOn: pick<DateTime>(firstDueOn, this.firstDueOn),
+      firstDueGrace: firstDueGrace ?? this.firstDueGrace,
       dueOn: pick<DateTime>(dueOn, this.dueOn),
       charges: charges ?? this.charges,
       chargesCollection: chargesCollection ?? this.chargesCollection,
       penaltyAmount: penaltyAmount ?? this.penaltyAmount,
       graceDays: graceDays ?? this.graceDays,
+      dealerChosen: dealerChosen ?? this.dealerChosen,
+      dealerName: dealerName ?? this.dealerName,
       purpose: pick<LoanPurpose>(purpose, this.purpose),
       purposeOther: purposeOther ?? this.purposeOther,
       vehicleNumber: vehicleNumber ?? this.vehicleNumber,
@@ -328,11 +350,14 @@ class LoanDraft extends Equatable {
     frequency,
     weekdays,
     firstDueOn,
+    firstDueGrace,
     dueOn,
     charges,
     chargesCollection,
     penaltyAmount,
     graceDays,
+    dealerChosen,
+    dealerName,
     purpose,
     purposeOther,
     vehicleNumber,

@@ -8,6 +8,7 @@ import '../../data/models/loan_draft.dart';
 import '../../data/models/loan_preview.dart';
 import '../../domain/loans_repository.dart';
 import 'loan_form_widgets.dart';
+import 'assigned_to_fields.dart';
 import 'loan_purpose_fields.dart';
 
 /// Loan page: what the loan is for, the vehicle / chassis number (or "Number
@@ -230,6 +231,10 @@ class AssetEditSheet extends StatefulWidget {
 }
 
 class _AssetEditSheetState extends State<AssetEditSheet> {
+  late bool _dealerChosen = (widget.loan.assignedTo ?? '').trim().isNotEmpty;
+  late final _dealer = TextEditingController(
+    text: widget.loan.assignedTo ?? '',
+  );
   late LoanPurpose? _purpose = widget.loan.purpose;
   late final _other = TextEditingController(
     text: widget.loan.purposeOther ?? '',
@@ -249,25 +254,29 @@ class _AssetEditSheetState extends State<AssetEditSheet> {
   @override
   void initState() {
     super.initState();
-    for (final c in [_other, _vehicle, _chassis, _details]) {
+    for (final c in [_dealer, _other, _vehicle, _chassis, _details]) {
       c.addListener(() => setState(() {}));
     }
   }
 
   @override
   void dispose() {
-    for (final c in [_other, _vehicle, _chassis, _details]) {
+    for (final c in [_dealer, _other, _vehicle, _chassis, _details]) {
       c.dispose();
     }
     super.dispose();
   }
 
   /// The same checks as the form / server, through a draft.
-  String? get _problem => LoanDraft(
-    givenOn: DateTime.now(),
-    vehicleNumber: _vehicle.text,
-    chassisNumber: _chassis.text,
-  ).assetProblem;
+  String? get _problem =>
+      LoanDraft(
+        givenOn: DateTime.now(),
+        vehicleNumber: _vehicle.text,
+        chassisNumber: _chassis.text,
+      ).assetProblem ??
+      (_dealerChosen && _dealer.text.trim().isEmpty
+          ? 'Enter the dealer name'
+          : null);
 
   /// Only the fields that changed; an emptied one is null (remove).
   Map<String, dynamic> get _changes {
@@ -275,6 +284,10 @@ class _AssetEditSheetState extends State<AssetEditSheet> {
     String? v(TextEditingController c) =>
         c.text.trim().isEmpty ? null : c.text.trim();
     final out = <String, dynamic>{};
+    final dealer = _dealerChosen ? v(_dealer) : null;
+    if (dealer != ((l.assignedTo ?? '').trim().isEmpty ? null : l.assignedTo)) {
+      out['assignedTo'] = dealer;
+    }
     if (_purpose != l.purpose) out['purpose'] = _purpose?.api;
     if (_purpose == LoanPurpose.other && v(_other) != (l.purposeOther)) {
       out['purposeOther'] = v(_other);
@@ -332,7 +345,7 @@ class _AssetEditSheetState extends State<AssetEditSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'Purpose & vehicle',
+                    'Assigned to, purpose & vehicle',
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
                   ),
                   const Text(
@@ -340,6 +353,14 @@ class _AssetEditSheetState extends State<AssetEditSheet> {
                     style: TextStyle(color: AppColors.textMuted),
                   ),
                   const SizedBox(height: 14),
+                  const FieldLabel('Assigned to'),
+                  AssignedToFields(
+                    dealerChosen: _dealerChosen,
+                    onDealerChosen: (v) => setState(() => _dealerChosen = v),
+                    dealerName: _dealer,
+                  ),
+                  const SizedBox(height: 14),
+                  const FieldLabel('What is the loan for?'),
                   LoanPurposeFields(
                     purpose: _purpose,
                     onPurpose: (p) => setState(() => _purpose = p),

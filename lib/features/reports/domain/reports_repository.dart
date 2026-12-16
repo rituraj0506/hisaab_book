@@ -11,7 +11,12 @@ abstract class ReportsRepository {
   Future<MonthlyReport> monthly(DateTime month);
 
   /// Portfolio at Risk. [bucket] / [search] narrow only the list of loans.
-  Future<ParReport> par({String? bucket, String search = ''});
+  /// [assignedTo] ("self" or a dealer name) narrows the whole report.
+  Future<ParReport> par({
+    String? bucket,
+    String search = '',
+    String? assignedTo,
+  });
 
   /// Rows for a report PDF ([from] / [to] for expected, collection and lent).
   Future<ReportStatement> statement(
@@ -19,5 +24,9 @@ abstract class ReportsRepository {
     DateTime? from,
     DateTime? to,
     bool allLoans = false,
+    String? assignedTo,
   });
+
+  /// Dealer names already used on loans ("Assigned to"), A–Z.
+  Future<List<String>> dealers();
 }

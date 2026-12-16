@@ -740,6 +740,7 @@ class _TermsCard extends StatelessWidget {
       children: [
         AmountLine(label: 'Loan amount', value: inr(l.principal)),
         AmountLine(label: 'Given on', value: AppTheme.date(l.givenOn)),
+        AmountLine(label: 'Assigned to', value: l.assignedToLabel),
         AmountLine(label: 'Interest', value: l.interestText),
         if (l.interestMode != 'none' && l.interestMethod != null)
           AmountLine(
@@ -761,6 +762,8 @@ class _TermsCard extends StatelessWidget {
               label: 'EMI',
               value: '${inr(l.installmentAmount)} × ${l.installmentCount}',
             ),
+          if (l.firstDueGraceText != null)
+            AmountLine(label: 'Grace period', value: l.firstDueGraceText!),
           if (l.lastDueOn != null)
             AmountLine(label: 'Last ${emiWord(l)}', value: AppTheme.date(l.lastDueOn!)),
         ],

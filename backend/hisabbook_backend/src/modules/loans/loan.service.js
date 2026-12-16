@@ -10,6 +10,8 @@ const loanRepository = require('./loan.repository');
 const Transaction = require('../transactions/transaction.model');
 const { sha256 } = require('../../utils/generate_id');
 const Loan = require('./loan.model');
+const { dealersUsed } = require('./loan.dealer');
+const { shortAddress } = require('../../utils/address');
 const {
   assetFieldsFromInput,
   assetResponse,
@@ -238,6 +240,47 @@ function fromLegacy(input) {
   };
 }
 
+/** What the schedule engine needs from a validated EMI / One-time request. */
+function scheduleInput(input, principalPaise, interest, emiOverride = {}) {
+  return {
+    kind: input.kind,
+    principalPaise,
+    givenOn: input.givenOn,
+    interest,
+    upfrontInterest: input.upfrontInterest,
+    emi: input.emi ? { ...input.emi, ...emiOverride } : input.emi,
+    dueOn: input.dueOn,
+  };
+}
+
+/**
+ * First EMI later than usual (owner, 16 Dec 2026): the two choices for the review screen —
+ * grace (no interest for the extra days, EMI as usual) or interest for the extra days.
+ * Null when the first EMI is not later or the choice changes nothing.
+ */
+function firstDueChoice(input) {
+  if (input.kind !== LOAN_KIND.EMI || !input.emi?.firstDueOn) return null;
+  const principalPaise = rupeesToPaise(input.principal);
+  const interest = engineInterest(input.interest);
+  const build = (grace) =>
+    buildSchedule(scheduleInput(input, principalPaise, interest, { firstDueGrace: grace }));
+  const withGrace = build(true);
+  if (!withGrace.graceMatters) return null;
+  const withoutGrace = build(false);
+  const summary = (sch) => ({
+    installmentAmount: paiseToRupees(sch.installments[0].totalPaise),
+    lastInstallmentAmount: paiseToRupees(sch.installments[sch.installments.length - 1].totalPaise),
+    interestTotal: paiseToRupees(sch.interestPaise),
+    installmentsTotal: paiseToRupees(sch.installmentsTotalPaise),
+  });
+  return {
+    lateDays: withGrace.firstDueLateDays,
+    grace: Boolean(input.emi.firstDueGrace),
+    withGrace: summary(withGrace),
+    withoutGrace: summary(withoutGrace),
+  };
+}
+
 /**
  * Works out everything about a loan from the validated request: schedule, interest, charges,
  * payout. Pure (no database); used by both preview and create, so they always agree.
@@ -278,15 +321,7 @@ function buildLoanFields(rawInput) {
   }
 
   const interest = engineInterest(input.interest);
-  const schedule = buildSchedule({
-    kind: input.kind,
-    principalPaise,
-    givenOn: input.givenOn,
-    interest,
-    upfrontInterest: input.upfrontInterest,
-    emi: input.emi,
-    dueOn: input.dueOn,
-  });
+  const schedule = buildSchedule(scheduleInput(input, principalPaise, interest));
   const payout = computePayout({
     principalPaise,
     charges,
@@ -317,6 +352,7 @@ function buildLoanFields(rawInput) {
     interestTotalPaise: schedule.interestPaise,
     upfrontInterestPaise: schedule.upfrontInterestPaise,
     installmentsTotalPaise: schedule.installmentsTotalPaise,
+    firstDueGraceDays: schedule.graceDays || undefined,
     ...payoutFields(payout, charges, input.chargesCollection),
   };
 }
@@ -342,9 +378,11 @@ function payoutFields(payout, requested, collection) {
 function borrowerOf(loan) {
   if (!loan.borrowerId) return null;
   const b = loan.borrowerId;
-  return b.name !== undefined
-    ? { id: b._id.toString(), name: b.name, mobile: b.mobile }
-    : { id: String(b) };
+  if (b.name === undefined) return { id: String(b) };
+  const out = { id: b._id.toString(), name: b.name, mobile: b.mobile };
+  // Only when the address was loaded (reports): "Rampur, Bareilly".
+  if (b.address !== undefined) out.address = shortAddress(b.address);
+  return out;
 }
 
 /** Fields every loan kind shares. */
@@ -520,6 +558,8 @@ function scheduleResponse(saved, asOf, { withInstallments }) {
     installmentAmount: first ? paiseToRupees(first.totalPaise) : 0,
     lastInstallmentAmount: last ? paiseToRupees(last.totalPaise) : 0,
     firstDueOn: first ? formatDate(first.dueOn) : null,
+    // Days the first EMI was moved later without extra interest (0 = none).
+    firstDueGraceDays: loan.firstDueGraceDays ?? 0,
     lastDueOn: last ? formatDate(last.dueOn) : null,
     closesIn: last ? monthsAndDays(formatDate(loan.startDate), formatDate(last.dueOn)) : null,
     interestTotal: paiseToRupees(loan.interestTotalPaise ?? 0),
@@ -621,6 +661,8 @@ async function previewLoan(ownerId, input) {
   }
   const fields = buildLoanFields(input);
   const loan = toLoanResponse(fields, parseDate(todayInIndia()));
+  const choice = firstDueChoice(input);
+  if (choice) loan.firstDueChoice = choice;
   delete loan.id;
   delete loan.loanNumber;
   delete loan.borrower;
@@ -761,6 +803,9 @@ async function updateAsset(ownerId, loanId, body) {
   };
 }
 
+/** Dealer names used on this owner's loans, for filters. */
+const listDealers = (ownerId) => dealersUsed(Loan, ownerId);
+
 async function listLoans(ownerId, query) {
   const searchBorrowerIds = query.search
     ? await borrowerRepository.idsMatching(ownerId, query.search)
@@ -825,6 +870,7 @@ module.exports = {
   formatDate,
   // use cases
   previewLoan,
+  listDealers,
   nextLoanNumber,
   createLoan,
   getLoan,

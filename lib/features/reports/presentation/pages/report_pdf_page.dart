@@ -11,6 +11,7 @@ import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../loans/presentation/widgets/loan_form_widgets.dart';
+import '../../../loans/data/models/loan_asset.dart';
 import '../../data/models/kamai_models.dart';
 import '../../data/models/statement_models.dart';
 import '../../domain/reports_repository.dart';
@@ -139,6 +140,36 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
 
   /// Interest / penalty reports: closed loans too.
   bool _allLoans = false;
+
+  /// "Assigned to" filter (owner, 16 Dec 2026): null = all loans, [_self] =
+  /// the lender's own loans, else a dealer name. Dealers come from the server.
+  String? _assignedTo;
+  List<String> _dealers = const [];
+  static const _self = 'self';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDealers();
+  }
+
+  Future<void> _loadDealers() async {
+    try {
+      final names = await context.read<ReportsRepository>().dealers();
+      if (mounted) setState(() => _dealers = names);
+    } catch (_) {
+      // No list (offline): "All loans" and the own business still work.
+    }
+  }
+
+  /// Risk and every statement report can be narrowed to one dealer.
+  bool get _dealerFilter => _type.isStatement || _type == ReportType.par;
+
+  String? get _assignedToLabel => switch (_assignedTo) {
+    null => null,
+    _self => kOwnBusiness,
+    final name => name,
+  };
   bool _working = false;
   String? _error;
 
@@ -196,9 +227,13 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
                 from: _range.start,
                 to: _range.end,
                 allLoans: _allLoans,
+                assignedTo: _assignedTo,
               )
             : null,
-        par: _type == ReportType.par ? await repo.par() : null,
+        par: _type == ReportType.par
+            ? await repo.par(assignedTo: _assignedTo)
+            : null,
+        assignedToLabel: _dealerFilter ? _assignedToLabel : null,
         kamai: _type == ReportType.kamai
             ? await repo.kamai(
                 period: _kamaiPeriod,
@@ -362,6 +397,25 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
             Text(
               'As of today, ${AppTheme.date(_today)}.',
               style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          ],
+          if (_dealerFilter) ...[
+            const SizedBox(height: 12),
+            const FieldLabel('Assigned to'),
+            DropdownButtonFormField<String?>(
+              key: const Key('report-assigned-to'),
+              initialValue: _assignedTo,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.handshake_rounded),
+              ),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('All')),
+                const DropdownMenuItem(value: _self, child: Text(kOwnBusiness)),
+                for (final d in _dealers)
+                  DropdownMenuItem(value: d, child: Text(d)),
+              ],
+              onChanged: (v) => setState(() => _assignedTo = v),
             ),
           ],
         ],

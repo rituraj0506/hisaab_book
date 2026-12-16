@@ -17,6 +17,8 @@ const { effectiveKishte, byajTerms } = require('../loans/loan.penalty');
 const { byajOwedPaise, formatDate, kishtDuePaise, toLoanResponse } = require('../loans/loan.service');
 const { LOAN_KIND, byajDueDates, byajAccruedPaise } = require('../loans/engine');
 const { openLoanRows } = require('../collections/collection.service');
+const { dealerCondition } = require('../loans/loan.dealer');
+const { shortAddress } = require('../../utils/address');
 
 /**
  * What a loan was for and its vehicle number, for report rows (owner, 11 Dec 2026). Works on a
@@ -26,7 +28,20 @@ const assetCols = (loan) => ({
   purpose: loan?.purpose ?? null,
   purposeOther: loan?.purposeOther ?? null,
   vehicleNumber: loan?.asset?.vehicleNumber ?? null,
+  // Owner, 16 Dec 2026: dealer (null = the lender's own loan) and the borrower's short address.
+  assignedTo: loan?.assignedTo || null,
+  address: addressOf(loan),
 });
+
+/** Short address from a saved loan (populated borrowerId) or a loan answer (borrower.address). */
+function addressOf(loan) {
+  if (!loan) return '';
+  if (typeof loan.borrower?.address === 'string') return loan.borrower.address;
+  return shortAddress(loan.borrowerId?.address);
+}
+
+/** Mongo conditions for one dealer's loans, or none. */
+const loanFilterOf = (assignedTo) => (assignedTo ? dealerCondition(assignedTo) : {});
 
 const TYPE = Object.freeze({
   EXPECTED: 'expected',
@@ -51,9 +66,9 @@ function sum(rows, field) {
   return toRupees(rows.reduce((t, r) => t + Math.round(r[field] * 100), 0));
 }
 
-async function expectedRows(ownerId, from, to, today) {
-  const loans = await Loan.find({ ownerId, status: { $ne: LOAN_STATUS.CANCELLED } })
-    .populate('borrowerId', 'name mobile')
+async function expectedRows(ownerId, from, to, today, loanFilter) {
+  const loans = await Loan.find({ ownerId, status: { $ne: LOAN_STATUS.CANCELLED }, ...loanFilter })
+    .populate('borrowerId', 'name mobile address')
     .lean();
   const rows = [];
   for (const loan of loans) {
@@ -95,16 +110,20 @@ async function expectedRows(ownerId, from, to, today) {
   return { rows, totals: { due: sum(rows, 'due'), paid: sum(rows, 'paid'), left: sum(rows, 'left') } };
 }
 
-async function collectionRows(ownerId, from, to) {
+async function collectionRows(ownerId, from, to, loanFilter) {
+  const loanIds = Object.keys(loanFilter).length
+    ? await Loan.find({ ownerId, ...loanFilter }).distinct('_id')
+    : null;
   const payments = await Transaction.find({
     ownerId,
+    ...(loanIds ? { loanId: { $in: loanIds } } : {}),
     type: Transaction.TRANSACTION_TYPE.PAYMENT,
     reversedAt: null,
     date: { $gte: ymdDate(from), $lte: ymdDate(to) },
   })
     .sort({ date: 1, _id: 1 })
-    .populate('borrowerId', 'name mobile')
-    .populate('loanId', 'loanNumber kind purpose purposeOther asset')
+    .populate('borrowerId', 'name mobile address')
+    .populate('loanId', 'loanNumber kind purpose purposeOther asset assignedTo')
     .lean();
   const rows = payments.map((p) => {
     const a = p.allocation ?? {};
@@ -114,6 +133,7 @@ async function collectionRows(ownerId, from, to) {
       borrower: p.borrowerId?.name ?? '',
       mobile: p.borrowerId?.mobile ?? '',
       ...assetCols(p.loanId),
+      address: shortAddress(p.borrowerId?.address),
       mode: p.mode ?? 'cash',
       amount: toRupees(p.amountPaise),
       principal: toRupees(a.principalPaise ?? 0),
@@ -131,14 +151,15 @@ async function collectionRows(ownerId, from, to) {
   return { rows, totals: { ...totals, count: rows.length, byMode } };
 }
 
-async function lentRows(ownerId, from, to) {
+async function lentRows(ownerId, from, to, loanFilter) {
   const loans = await Loan.find({
     ownerId,
+    ...loanFilter,
     status: { $ne: LOAN_STATUS.CANCELLED },
     startDate: { $gte: ymdDate(from), $lte: ymdDate(to) },
   })
     .sort({ startDate: 1, _id: 1 })
-    .populate('borrowerId', 'name mobile')
+    .populate('borrowerId', 'name mobile address')
     .lean();
   const rows = loans.map((l) => {
     const upfront = l.upfrontInterestPaise ?? 0;
@@ -163,8 +184,8 @@ async function lentRows(ownerId, from, to) {
   return { rows, totals: { ...totals, count: rows.length } };
 }
 
-async function overdueRows(ownerId, today) {
-  const rows = (await openLoanRows(ownerId, today, today))
+async function overdueRows(ownerId, today, loanFilter) {
+  const rows = (await openLoanRows(ownerId, today, today, { loanFilter, withAddress: true }))
     .filter((r) => r.loan.daysOverdue > 0)
     .sort((a, b) => b.loan.daysOverdue - a.loan.daysOverdue)
     .map((r) => ({
@@ -187,13 +208,14 @@ async function overdueRows(ownerId, today) {
  * subtotal per customer and a grand total. `scope`: 'open' (default) or 'all' (closed too);
  * cancelled loans never. Penalty report: only loans that ever had penalty.
  */
-async function perCustomerRows(ownerId, today, which, scope) {
+async function perCustomerRows(ownerId, today, which, scope, loanFilter) {
   const loans = await Loan.find({
     ownerId,
+    ...loanFilter,
     status: scope === 'all' ? { $ne: LOAN_STATUS.CANCELLED } : LOAN_STATUS.ACTIVE,
   })
     .sort({ startDate: 1, _id: 1 })
-    .populate('borrowerId', 'name mobile')
+    .populate('borrowerId', 'name mobile address')
     .lean();
   const rows = [];
   for (const loan of loans) {
@@ -243,16 +265,17 @@ async function perCustomerRows(ownerId, today, which, scope) {
   };
 }
 
-/** GET /reports/statement?type=&from=&to=&scope= */
-async function getStatement(ownerId, { type, from, to, scope = 'open' }) {
+/** GET /reports/statement?type=&from=&to=&scope=&assignedTo= */
+async function getStatement(ownerId, { type, from, to, scope = 'open', assignedTo }) {
   const today = todayInIndia();
+  const f = loanFilterOf(assignedTo);
   const data = {
-    [TYPE.EXPECTED]: () => expectedRows(ownerId, from, to, today),
-    [TYPE.COLLECTION]: () => collectionRows(ownerId, from, to),
-    [TYPE.LENT]: () => lentRows(ownerId, from, to),
-    [TYPE.OVERDUE]: () => overdueRows(ownerId, today),
-    [TYPE.INTEREST]: () => perCustomerRows(ownerId, today, TYPE.INTEREST, scope),
-    [TYPE.PENALTY]: () => perCustomerRows(ownerId, today, TYPE.PENALTY, scope),
+    [TYPE.EXPECTED]: () => expectedRows(ownerId, from, to, today, f),
+    [TYPE.COLLECTION]: () => collectionRows(ownerId, from, to, f),
+    [TYPE.LENT]: () => lentRows(ownerId, from, to, f),
+    [TYPE.OVERDUE]: () => overdueRows(ownerId, today, f),
+    [TYPE.INTEREST]: () => perCustomerRows(ownerId, today, TYPE.INTEREST, scope, f),
+    [TYPE.PENALTY]: () => perCustomerRows(ownerId, today, TYPE.PENALTY, scope, f),
   }[type];
   const { rows, totals, customers } = await data();
   return {
@@ -261,9 +284,10 @@ async function getStatement(ownerId, { type, from, to, scope = 'open' }) {
     from: AS_OF_TODAY.has(type) ? null : from,
     to: AS_OF_TODAY.has(type) ? null : to,
     ...(customers ? { scope, customers } : {}),
+    assignedTo: assignedTo ?? null,
     rows,
     totals,
   };
 }
 
-module.exports = { TYPE, AS_OF_TODAY, getStatement };
+module.exports = { TYPE, AS_OF_TODAY, getStatement, loanFilterOf };

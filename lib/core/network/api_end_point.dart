@@ -23,8 +23,10 @@ class ApiEndPoint {
     defaultValue: 'https://hisaab-book-bhxc.onrender.com/api/v1',
   );
 
-  static const Duration connectTimeout = Duration(seconds: 20);
-  static const Duration receiveTimeout = Duration(seconds: 20);
+  /// 60 s: the free Render server takes 30–50 s to wake up after 15 idle minutes; a shorter
+  /// wait failed the first request of the day (and once lost a refresh answer).
+  static const Duration connectTimeout = Duration(seconds: 60);
+  static const Duration receiveTimeout = Duration(seconds: 60);
 
   // Auth
   static const String register = '/auth/register';
@@ -78,6 +80,8 @@ class ApiEndPoint {
   // Reports
   static const String reportKamai = '/reports/kamai';
   static const String reportPar = '/reports/par';
+  // Dealer names used on loans ("Assigned to"), for the report filter.
+  static const String loanDealers = '/loans/dealers';
   static const String reportStatement = '/reports/statement';
   static const String reportMonthly = '/reports/monthly';
 }

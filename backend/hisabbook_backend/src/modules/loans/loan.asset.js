@@ -11,6 +11,7 @@
  */
 const { z } = require('zod');
 const mongoose = require('mongoose');
+const { assignedToField, dealerFieldsFromInput, dealerName, dealerKey } = require('./loan.dealer');
 
 const PURPOSE = Object.freeze({
   E_RICKSHAW: 'e_rickshaw',
@@ -50,6 +51,8 @@ const purposeOther = z.string().trim().max(40, 'Purpose is too long');
 
 /** Part of a new loan's body (Give loan). */
 const assetCreateFields = {
+  // Dealer name; blank or missing = the lender's own loan (AK Finance).
+  assignedTo: assignedToField.optional(),
   purpose: purpose.optional(),
   purposeOther: purposeOther.optional(),
   asset: z
@@ -66,6 +69,7 @@ const assetPatchSchema = z
   .object({
     purpose: purpose.nullable().optional(),
     purposeOther: purposeOther.nullable().optional(),
+    assignedTo: assignedToField.nullable().optional(), // null / blank = the lender's own loan
     vehicleNumber: vehicleNumber.nullable().optional(),
     chassisNumber: chassisNumber.nullable().optional(),
     details: details.nullable().optional(),
@@ -76,7 +80,7 @@ const blankToNull = (v) => (v === undefined || v === null || String(v).trim() ==
 
 /** Loan fields to save from a create body. */
 function assetFieldsFromInput(input) {
-  const out = {};
+  const out = { ...dealerFieldsFromInput(input) };
   if (input.purpose) out.purpose = input.purpose;
   if (input.purpose === PURPOSE.OTHER && blankToNull(input.purposeOther)) out.purposeOther = input.purposeOther.trim();
   const a = input.asset ?? {};
@@ -105,6 +109,7 @@ function assetResponse(loan) {
   return {
     purpose: loan.purpose ?? null,
     purposeOther: loan.purposeOther ?? null,
+    assignedTo: loan.assignedTo || null, // null = the lender's own loan
     asset: hasAsset
       ? { vehicleNumber: a.vehicleNumber ?? null, chassisNumber: a.chassisNumber ?? null, details: a.details ?? null }
       : null,
@@ -167,6 +172,7 @@ function assetPatch(loan, body) {
   const cur = {
     purpose: loan.purpose ?? null,
     purposeOther: loan.purposeOther ?? null,
+    assignedTo: loan.assignedTo || null,
     vehicleNumber: loan.asset?.vehicleNumber ?? null,
     chassisNumber: loan.asset?.chassisNumber ?? null,
     details: loan.asset?.details ?? null,
@@ -177,6 +183,7 @@ function assetPatch(loan, body) {
     const v = blankToNull(body[k]);
     if (v === null) next[k] = null;
     else if (k === 'vehicleNumber' || k === 'chassisNumber') next[k] = showNumber(v);
+    else if (k === 'assignedTo') next[k] = dealerName(v);
     else next[k] = String(v).trim();
   }
   if (next.purpose !== PURPOSE.OTHER) next.purposeOther = null;
@@ -193,6 +200,8 @@ function assetPatch(loan, body) {
   };
   put('purpose', next.purpose);
   put('purposeOther', next.purposeOther);
+  put('assignedTo', next.assignedTo);
+  put('assignedToKey', next.assignedTo ? dealerKey(next.assignedTo) : null);
   put('asset.vehicleNumber', next.vehicleNumber);
   put('asset.vehicleKey', next.vehicleNumber ? cleanNumber(next.vehicleNumber) : null);
   put('asset.chassisNumber', next.chassisNumber);

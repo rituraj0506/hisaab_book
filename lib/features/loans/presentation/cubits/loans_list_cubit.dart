@@ -21,7 +21,12 @@ class LoansListState extends Equatable {
     this.errorMessage,
     this.numberPending = false,
     this.pendingCount = 0,
+    this.assignedTo,
   });
+
+  /// "Assigned to" filter (owner, 16 Dec 2026): null = all loans, "self" =
+  /// the lender's own, else a dealer name.
+  final String? assignedTo;
 
   /// Showing only open vehicle loans still waiting for their vehicle number.
   final bool numberPending;
@@ -52,7 +57,10 @@ class LoansListState extends Equatable {
     String? errorMessage,
     bool? numberPending,
     int? pendingCount,
+    String? assignedTo,
+    bool clearAssignedTo = false,
   }) => LoansListState(
+    assignedTo: clearAssignedTo ? null : (assignedTo ?? this.assignedTo),
     numberPending: numberPending ?? this.numberPending,
     pendingCount: pendingCount ?? this.pendingCount,
     status: status ?? this.status,
@@ -77,6 +85,7 @@ class LoansListState extends Equatable {
     errorMessage,
     numberPending,
     pendingCount,
+    assignedTo,
   ];
 }
 
@@ -106,6 +115,7 @@ class LoansListCubit extends Cubit<LoansListState> {
           status: state.tab,
           search: state.search,
           numberPending: state.numberPending,
+          assignedTo: state.assignedTo,
         ),
         _repository.loanCounts(),
         _pendingCount(),
@@ -147,6 +157,7 @@ class LoansListCubit extends Cubit<LoansListState> {
           status: state.tab,
           search: state.search,
           numberPending: state.numberPending,
+          assignedTo: state.assignedTo,
         ),
         _repository.loanCounts(),
         _pendingCount(),
@@ -182,6 +193,7 @@ class LoansListCubit extends Cubit<LoansListState> {
         search: state.search,
         cursor: cursor,
         numberPending: state.numberPending,
+        assignedTo: state.assignedTo,
       );
       if (isClosed || seq != _seq) return;
       emit(
@@ -203,6 +215,21 @@ class LoansListCubit extends Cubit<LoansListState> {
       state.copyWith(
         tab: tab,
         numberPending: false,
+        items: const [],
+        clearCursor: true,
+        status: LoansListStatus.loading,
+      ),
+    );
+    load();
+  }
+
+  /// Only loans assigned to [value] ("self" or a dealer name); null = all.
+  void filterAssignedTo(String? value) {
+    if (value == state.assignedTo) return;
+    emit(
+      state.copyWith(
+        assignedTo: value,
+        clearAssignedTo: value == null,
         items: const [],
         clearCursor: true,
         status: LoansListStatus.loading,

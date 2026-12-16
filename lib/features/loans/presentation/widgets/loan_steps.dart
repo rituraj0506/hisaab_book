@@ -6,6 +6,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../borrowers/presentation/widgets/borrower_form_section.dart';
 import '../../data/models/loan_draft.dart';
 import '../cubits/create_loan_cubit.dart';
+import 'assigned_to_fields.dart';
+import 'first_due_grace_choice.dart';
 import 'loan_form_widgets.dart';
 import 'loan_purpose_fields.dart';
 
@@ -21,6 +23,8 @@ class LoanFormControllers {
   final penalty = TextEditingController();
   final penaltyPercent = TextEditingController();
   final grace = TextEditingController();
+  // Assigned to: a dealer typed under Other (owner, 16 Dec 2026).
+  final dealerName = TextEditingController();
   // What the loan is for (owner, 11 Dec 2026).
   final purposeOther = TextEditingController();
   final vehicleNumber = TextEditingController();
@@ -50,6 +54,7 @@ class LoanFormControllers {
       penalty,
       penaltyPercent,
       grace,
+      dealerName,
       purposeOther,
       vehicleNumber,
       chassisNumber,
@@ -170,6 +175,21 @@ class LoanBasicsStep extends StatelessWidget {
               hint: 'Anything to remember (optional)',
               icon: Icons.notes_rounded,
               maxLines: 3,
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        BorrowerFormSection(
+          icon: Icons.handshake_rounded,
+          color: AppColors.primary,
+          title: 'Assigned to',
+          subtitle: 'Your own loan, or a dealer\'s (shown in reports)',
+          children: [
+            AssignedToFields(
+              dealerChosen: d.dealerChosen,
+              onDealerChosen: (v) =>
+                  cubit.update((x) => x.copyWith(dealerChosen: v)),
+              dealerName: controllers.dealerName,
             ),
           ],
         ),
@@ -808,6 +828,14 @@ class LoanRepaymentStep extends StatelessWidget {
               }
             },
           ),
+          if (d.firstDueOn != null && p?.firstDueChoice != null)
+            FirstDueGraceChoice(
+              choice: p!.firstDueChoice!,
+              count: p.installmentCount,
+              grace: d.firstDueGrace,
+              onChanged: (g) =>
+                  cubit.update((x) => x.copyWith(firstDueGrace: g)),
+            ),
         ],
       ),
       LoanKind.oneTime => BorrowerFormSection(

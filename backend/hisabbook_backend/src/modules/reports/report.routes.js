@@ -9,6 +9,7 @@ const { BUCKET_KEYS, getPar } = require('./par.service');
 const { TYPE, AS_OF_TODAY, getStatement } = require('./statement.service');
 const { getMonthly } = require('./monthly.service');
 const { isValidDate, daysBetween } = require('../loans/engine');
+const { assignedToQuery } = require('../loans/loan.dealer');
 
 const kamaiQuery = z.object({
   period: z.enum(Object.values(PERIOD), { error: 'Choose month or year' }).default(PERIOD.MONTH),
@@ -19,6 +20,8 @@ const parQuery = z.object({
   bucket: z.enum(BUCKET_KEYS, { error: 'Unknown bucket' }).optional(),
   // Borrower name, mobile or loan number
   search: z.string().trim().max(100).optional(),
+  // "self" = the lender's own loans, or a dealer name.
+  assignedTo: assignedToQuery.optional(),
 });
 
 const monthlyQuery = z.object({
@@ -39,6 +42,8 @@ const statementQuery = z
     to: day('To').optional(),
     // Interest / penalty reports: open loans only (default) or all (closed too).
     scope: z.enum(['open', 'all'], { error: 'Choose open or all' }).default('open'),
+    // "self" = the lender's own loans, or a dealer name.
+    assignedTo: assignedToQuery.optional(),
   })
   .superRefine((q, ctx) => {
     if (AS_OF_TODAY.has(q.type)) return; // as of today, no dates

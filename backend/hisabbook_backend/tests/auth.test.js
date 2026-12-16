@@ -1,9 +1,22 @@
 const jwt = require('jsonwebtoken');
+const User = require('../src/modules/users/user.model');
 const { startDb, stopDb, clearDb, api, nextMobile, registerOwner } = require('./helpers');
 
 beforeAll(startDb);
 afterAll(stopDb);
 beforeEach(clearDb);
+
+const refresh = (refreshToken) => api().post('/api/v1/auth/refresh').send({ refreshToken });
+
+/** Moves every swapped session's rotatedAt 3 minutes back: past the 2-minute window. */
+async function ageRotated(mobile) {
+  const old = new Date(Date.now() - 3 * 60 * 1000);
+  await User.updateOne(
+    { mobile },
+    { $set: { 'refreshSessions.$[s].rotatedAt': old } },
+    { arrayFilters: [{ 's.rotatedAt': { $exists: true } }] },
+  );
+}
 
 describe('POST /auth/register', () => {
   test('creates an account and returns tokens (201)', async () => {
@@ -132,28 +145,78 @@ describe('GET /auth/me and protected routes', () => {
 });
 
 describe('POST /auth/refresh and /auth/logout', () => {
-  test('refresh returns a new pair and the old refresh token stops working', async () => {
+  test('refresh returns a new pair, and the new refresh token works', async () => {
     const owner = await registerOwner();
 
-    const first = await api().post('/api/v1/auth/refresh').send({ refreshToken: owner.refreshToken });
+    const first = await refresh(owner.refreshToken);
     expect(first.status).toBe(200);
     expect(first.body.data.refreshToken).not.toBe(owner.refreshToken);
 
-    const reused = await api().post('/api/v1/auth/refresh').send({ refreshToken: owner.refreshToken });
+    const next = await refresh(first.body.data.refreshToken);
+    expect(next.status).toBe(200);
+  });
+
+  // The bug behind "the app logs out by itself" (16 Dec 2026): the server swapped the token but
+  // the phone never got the answer, so it sent the old token again and was logged out everywhere.
+  test('the old refresh token used again within 2 minutes still works (answer was lost)', async () => {
+    const owner = await registerOwner();
+    const lost = await refresh(owner.refreshToken); // the phone never received this
+    expect(lost.status).toBe(200);
+
+    const again = await refresh(owner.refreshToken);
+    expect(again.status).toBe(200);
+    expect(again.body.data.refreshToken).toEqual(expect.any(String));
+
+    // Nobody was logged out: both new tokens still work.
+    expect((await refresh(again.body.data.refreshToken)).status).toBe(200);
+    expect((await refresh(lost.body.data.refreshToken)).status).toBe(200);
+  });
+
+  test('two refreshes at the same moment with the same token both succeed', async () => {
+    const owner = await registerOwner();
+    const [a, b] = await Promise.all([refresh(owner.refreshToken), refresh(owner.refreshToken)]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+  });
+
+  test('the old refresh token used after the 2-minute window is refused', async () => {
+    const owner = await registerOwner();
+    await refresh(owner.refreshToken);
+    await ageRotated(owner.user.mobile);
+
+    const reused = await refresh(owner.refreshToken);
     expect(reused.status).toBe(401);
   });
 
-  test('reusing an old refresh token logs out every device', async () => {
+  test('reusing an old refresh token after the window logs out every device', async () => {
     const owner = await registerOwner();
-    const rotated = await api().post('/api/v1/auth/refresh').send({ refreshToken: owner.refreshToken });
+    const rotated = await refresh(owner.refreshToken);
     const newRefresh = rotated.body.data.refreshToken;
+    await ageRotated(owner.user.mobile);
 
     // Someone replays the old token...
-    await api().post('/api/v1/auth/refresh').send({ refreshToken: owner.refreshToken });
+    await refresh(owner.refreshToken);
 
     // ...so the newest token is revoked too.
-    const res = await api().post('/api/v1/auth/refresh').send({ refreshToken: newRefresh });
+    const res = await refresh(newRefresh);
     expect(res.status).toBe(401);
+  });
+
+  test('sessions swapped long ago are cleaned up at the next login', async () => {
+    const owner = await registerOwner();
+    await refresh(owner.refreshToken);
+    await ageRotated(owner.user.mobile);
+    await api().post('/api/v1/auth/login').send({ mobile: owner.user.mobile, password: owner.password });
+
+    const user = await User.findOne({ mobile: owner.user.mobile }).select('+refreshSessions');
+    expect(user.refreshSessions.some((x) => x.rotatedAt)).toBe(false);
+    expect(user.refreshSessions).toHaveLength(2); // the refreshed one + the new login
+  });
+
+  test('a logged-out token does not get the 2-minute window', async () => {
+    const owner = await registerOwner();
+    await api().post('/api/v1/auth/logout').send({ refreshToken: owner.refreshToken });
+    expect((await refresh(owner.refreshToken)).status).toBe(401);
   });
 
   test('logout revokes the refresh token', async () => {

@@ -58,6 +58,7 @@ List<(String, String)> loanFacts(LoanPreview l) => [
       'EMIs',
       '${inr(l.installmentAmount)} × ${l.installmentCount} · ${l.paidCount} of ${l.installmentCount} paid',
     ),
+  if (l.firstDueGraceText != null) ('Grace period', l.firstDueGraceText!),
   ('Status', _status(l)),
   if (l.overdueAmount > 0)
     (

@@ -3,6 +3,7 @@ const Loan = require('./loan.model');
 const LoanCounter = require('./loan_counter.model');
 const { LOAN_STATUS } = require('../../constants/loan_status');
 const { numberPendingFilter, numberSearchConditions } = require('./loan.asset');
+const { dealerCondition } = require('./loan.dealer');
 
 const LOAN_NUMBER_PREFIX = 'Loan-';
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -55,7 +56,7 @@ const loanRepository = {
    * vehicle / chassis number contains it (any spacing / case). `numberPending`: only open vehicle
    * loans still waiting for their vehicle number.
    */
-  list(ownerId, { status, borrowerId, limit, cursor, search, searchBorrowerIds = [], numberPending }) {
+  list(ownerId, { status, borrowerId, limit, cursor, search, searchBorrowerIds = [], numberPending, assignedTo }) {
     const filter = { ownerId };
     if (status) filter.status = status;
     if (borrowerId) filter.borrowerId = borrowerId;
@@ -71,6 +72,7 @@ const loanRepository = {
       });
     }
     if (numberPending) and.push(numberPendingFilter());
+    if (assignedTo) and.push(dealerCondition(assignedTo));
     if (and.length) filter.$and = and;
     return Loan.find(filter)
       .sort({ _id: -1 })

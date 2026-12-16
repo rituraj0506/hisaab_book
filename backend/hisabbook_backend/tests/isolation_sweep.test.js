@@ -39,6 +39,7 @@ const ROUTES = [
   ['POST', '/loans/preview', (a) => ({ ...emi(a.borrowerId) })],
   ['GET', '/loans/next-number'],
   ['GET', '/loans/counts'],
+  ['GET', '/loans/dealers'],
   ['POST', '/loans', (a) => emi(a.borrowerId)],
   ['GET', '/loans'],
   ['GET', '/loans/:loanId'],
@@ -132,7 +133,7 @@ test("lender B with lender A's ids: 404 everywhere, never A's data, A unchanged"
   // Lender A: a borrower with a loan and a payment, and a deleted borrower.
   const a = await registerOwner({ name: 'Lender A' });
   const borrower = await createBorrower(a, { name: 'Zorawar Secretname', mobile: '9123499999' });
-  const loanRes = await api().post('/api/v1/loans').set('Authorization', a.auth).send({ ...emi(borrower.id), loanNumber: 'SECRETA-1' });
+  const loanRes = await api().post('/api/v1/loans').set('Authorization', a.auth).send({ ...emi(borrower.id), loanNumber: 'SECRETA-1', assignedTo: 'Dealer Secretname' });
   const loan = loanRes.body.data.loan;
   const payRes = await api().post(`/api/v1/loans/${loan.id}/payments`).set('Authorization', a.auth).send({ amount: 500, mode: 'cash' });
   const gone = await createBorrower(a, { name: 'Vanished Secretname', mobile: '9123488888' });

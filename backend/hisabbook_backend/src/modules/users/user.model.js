@@ -7,6 +7,8 @@ const refreshSessionSchema = new mongoose.Schema(
     tokenHash: { type: String, required: true },
     expiresAt: { type: Date, required: true },
     createdAt: { type: Date, default: Date.now },
+    // Set when the token is swapped for a new pair; it still works for a short window.
+    rotatedAt: { type: Date },
   },
   { _id: false },
 );

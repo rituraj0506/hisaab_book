@@ -74,7 +74,8 @@ class _LoanReviewState extends State<LoanReview> {
           const SizedBox(height: 12),
           InfoNote.warning(text: w.message),
         ],
-        if (d.purpose != null ||
+        if (d.dealerChosen ||
+            d.purpose != null ||
             d.vehicleNumber.trim().isNotEmpty ||
             d.chassisNumber.trim().isNotEmpty) ...[
           const SizedBox(height: 14),
@@ -82,6 +83,7 @@ class _LoanReviewState extends State<LoanReview> {
             title: 'What for',
             onEdit: () => cubit.goTo(CreateLoanStep.loan),
             children: [
+              AmountLine(label: 'Assigned to', value: p.assignedToLabel),
               if (p.purposeLabel != null)
                 AmountLine(label: 'Purpose', value: p.purposeLabel!),
               if ((p.asset?.vehicleNumber ?? '').isNotEmpty)
@@ -230,6 +232,8 @@ class _LoanReviewState extends State<LoanReview> {
               value: inr(p.lastInstallmentAmount),
             ),
           AmountLine(label: 'First EMI', value: AppTheme.date(p.firstDueOn!)),
+          if (p.firstDueGraceText != null)
+            AmountLine(label: 'Grace period', value: p.firstDueGraceText!),
           AmountLine(label: 'Last EMI', value: AppTheme.date(p.lastDueOn!)),
           AmountLine(label: 'Closes in', value: p.closesInText),
         ];

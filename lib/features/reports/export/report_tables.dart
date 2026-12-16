@@ -15,9 +15,18 @@ class ReportPdfInput {
     this.statement,
     this.par,
     this.kamai,
+    this.assignedToLabel,
+    this.parBucket,
   });
 
+  /// Risk only: one "Late by days" bucket ({key, label}); the file is then
+  /// just that bucket's late loans (owner, 16 Dec 2026).
+  final ({String key, String label})? parBucket;
+
   final ReportType type;
+
+  /// The "Assigned to" filter as shown ("Sharma Motors", "AK Finance"); null = all loans.
+  final String? assignedToLabel;
 
   /// Shown at the top ("Ramesh Traders").
   final String lender;
@@ -150,6 +159,10 @@ String forText(Map<String, dynamic> r) {
 
 ReportCell _forCell(Map<String, dynamic> r) => TextCell(forText(r));
 
+/// "Sharma Motors", or AK Finance for the lender's own loan (owner, 16 Dec 2026).
+ReportCell _assignedCell(Map<String, dynamic> r) =>
+    TextCell(assignedToLabelOf(r['assignedTo'] as String?));
+
 String kindLabel(Object? k) => switch (k) {
   'emi' => 'EMI',
   'one_time' => 'One-time',
@@ -165,6 +178,12 @@ String modeLabel(Object? m) => switch (m) {
 };
 
 String reportPeriod(ReportPdfInput input) {
+  final base = _reportPeriod(input);
+  final dealer = input.assignedToLabel;
+  return dealer == null ? base : '$base · Assigned to: $dealer';
+}
+
+String _reportPeriod(ReportPdfInput input) {
   final s = input.statement;
   if (s != null && s.from != null && s.to != null) {
     return '${AppTheme.date(s.from!)} to ${AppTheme.date(s.to!)}';
@@ -191,6 +210,11 @@ ReportTables reportTables(ReportPdfInput input) {
     ReportType.overdue => _overdue(title, period, input.statement!),
     ReportType.interest ||
     ReportType.penalty => _perCustomer(title, period, input.statement!),
+    ReportType.par when input.parBucket != null => _parBucket(
+      input.parBucket!.label,
+      period,
+      input.par!,
+    ),
     ReportType.par => _par(title, period, input.par!),
     ReportType.kamai => _kamai(title, period, input.kamai!),
   };
@@ -214,8 +238,10 @@ ReportTables _expected(String title, String period, ReportStatement s) {
           'Due on',
           'Borrower',
           'Mobile',
+          'Address',
           'Loan',
           'For',
+          'Assigned to',
           'Type',
           'EMI',
           'Due',
@@ -228,8 +254,10 @@ ReportTables _expected(String title, String period, ReportStatement s) {
               _date(r['dueOn']),
               _text(r['borrower']),
               _text(r['mobile']),
+              _text(r['address']),
               _text(r['loanNumber']),
               _forCell(r),
+              _assignedCell(r),
               TextCell(kindLabel(r['kind'])),
               r['kishtNo'] == null
                   ? const TextCell('Byaj')
@@ -241,6 +269,8 @@ ReportTables _expected(String title, String period, ReportStatement s) {
         ],
         total: [
           const TextCell('Total'),
+          const TextCell(''), // Address
+          const TextCell(''), // Assigned to
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),
@@ -285,8 +315,10 @@ ReportTables _collection(String title, String period, ReportStatement s) {
           'Date',
           'Borrower',
           'Mobile',
+          'Address',
           'Loan',
           'For',
+          'Assigned to',
           'Mode',
           'Received',
           'Principal',
@@ -301,8 +333,10 @@ ReportTables _collection(String title, String period, ReportStatement s) {
               _date(r['date']),
               _text(r['borrower']),
               _text(r['mobile']),
+              _text(r['address']),
               _text(r['loanNumber']),
               _forCell(r),
+              _assignedCell(r),
               TextCell(modeLabel(r['mode'])),
               _money(r['amount']),
               _money(r['principal']),
@@ -314,6 +348,8 @@ ReportTables _collection(String title, String period, ReportStatement s) {
         ],
         total: [
           const TextCell('Total'),
+          const TextCell(''), // Address
+          const TextCell(''), // Assigned to
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),
@@ -356,8 +392,10 @@ ReportTables _lent(String title, String period, ReportStatement s) {
           'Date',
           'Borrower',
           'Mobile',
+          'Address',
           'Loan',
           'For',
+          'Assigned to',
           'Type',
           'Status',
           'Amount',
@@ -371,8 +409,10 @@ ReportTables _lent(String title, String period, ReportStatement s) {
               _date(r['date']),
               _text(r['borrower']),
               _text(r['mobile']),
+              _text(r['address']),
               _text(r['loanNumber']),
               _forCell(r),
+              _assignedCell(r),
               TextCell(kindLabel(r['kind'])),
               TextCell(r['status'] == 'closed' ? 'Closed' : 'Open'),
               _money(r['principal']),
@@ -383,6 +423,8 @@ ReportTables _lent(String title, String period, ReportStatement s) {
         ],
         total: [
           const TextCell('Total'),
+          const TextCell(''), // Address
+          const TextCell(''), // Assigned to
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),
@@ -415,8 +457,10 @@ ReportTables _overdue(String title, String period, ReportStatement s) {
         headers: [
           'Borrower',
           'Mobile',
+          'Address',
           'Loan',
           'For',
+          'Assigned to',
           'Type',
           'Late since',
           'Days late',
@@ -429,8 +473,10 @@ ReportTables _overdue(String title, String period, ReportStatement s) {
             [
               _text(r['borrower']),
               _text(r['mobile']),
+              _text(r['address']),
               _text(r['loanNumber']),
               _forCell(r),
+              _assignedCell(r),
               TextCell(kindLabel(r['kind'])),
               _date(r['lateSince']),
               _int(r['days']),
@@ -441,6 +487,8 @@ ReportTables _overdue(String title, String period, ReportStatement s) {
         ],
         total: [
           const TextCell('Total'),
+          const TextCell(''), // Address
+          const TextCell(''), // Assigned to
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),
@@ -493,30 +541,58 @@ ReportTables _par(String title, String period, ParReport p) => ReportTables(
           ],
       ],
     ),
+    _lateLoans(p.items, heading: 'Late loans'),
+  ],
+);
+
+/// Late loans of the risk report: one row per loan (borrower, address, for,
+/// assigned to, days late, amounts).
+ReportSection _lateLoans(List<ParItem> items, {String? heading}) =>
     ReportSection(
-      heading: 'Late loans',
+      heading: heading,
       headers: [
         'Borrower',
         'Mobile',
+        'Address',
         'Loan',
+        'For',
+        'Assigned to',
         'Days late',
         'Late amount',
         'Balance',
       ],
       rows: [
-        for (final i in p.items)
+        for (final i in items)
           [
             TextCell(i.loan.borrowerName ?? ''),
             TextCell(i.loan.borrowerMobile ?? ''),
+            TextCell(i.loan.borrowerAddress ?? ''),
             TextCell(i.loan.loanNumber ?? ''),
+            TextCell(i.loan.purposeLine ?? ''),
+            TextCell(i.loan.assignedToLabel),
             NumberCell(i.days),
             MoneyCell(i.overdueAmount),
             MoneyCell(i.balance),
           ],
       ],
-    ),
-  ],
-);
+    );
+
+/// One "Late by days" bucket as its own file: a short summary and its loans.
+ReportTables _parBucket(String bucketLabel, String period, ParReport p) {
+  final late = p.items.fold<double>(0, (t, i) => t + i.overdueAmount);
+  final balance = p.items.fold<double>(0, (t, i) => t + i.balance);
+  return ReportTables(
+    title: 'Late loans · $bucketLabel',
+    period: period,
+    landscape: true,
+    summary: [
+      ('Loans', NumberCell(p.items.length)),
+      ('Late amount', MoneyCell(late)),
+      ('Balance on these loans', MoneyCell(balance)),
+    ],
+    sections: [_lateLoans(p.items)],
+  );
+}
 
 ReportTables _kamai(String title, String period, KamaiReport k) {
   final t = k.total;
@@ -579,8 +655,10 @@ ReportTables _perCustomer(String title, String period, ReportStatement s) {
     rows.add([
       _text(r['borrower']),
       _text(r['mobile']),
+      _text(r['address']),
       _text(r['loanNumber']),
       _forCell(r),
+      _assignedCell(r),
       TextCell(r['status'] == 'closed' ? 'Closed' : 'Open'),
       _money(r['total']),
       _money(r['paid']),
@@ -597,10 +675,12 @@ ReportTables _perCustomer(String title, String period, ReportStatement s) {
         strong.add(rows.length);
         rows.add([
           TextCell('Subtotal · ${c['borrower']}'),
-          const TextCell(''),
+          const TextCell(''), // Mobile
+          const TextCell(''), // Address
           TextCell('${c['loans']} loans'),
-          const TextCell(''),
-          const TextCell(''),
+          const TextCell(''), // For
+          const TextCell(''), // Assigned to
+          const TextCell(''), // Status
           _money(c['total']),
           _money(c['paid']),
           _money(c['waived']),
@@ -629,8 +709,10 @@ ReportTables _perCustomer(String title, String period, ReportStatement s) {
         headers: [
           'Customer',
           'Mobile',
+          'Address',
           'Loan',
           'For',
+          'Assigned to',
           'Status',
           'Total',
           'Paid',
@@ -641,6 +723,8 @@ ReportTables _perCustomer(String title, String period, ReportStatement s) {
         strongRows: strong,
         total: [
           const TextCell('Total'),
+          const TextCell(''), // Address
+          const TextCell(''), // Assigned to
           const TextCell(''),
           const TextCell(''),
           const TextCell(''),

@@ -171,6 +171,7 @@ class LoanPreview extends Equatable {
     this.borrowerId,
     this.borrowerName,
     this.borrowerMobile,
+    this.borrowerAddress,
     this.note,
     this.interestMode,
     this.interestMethod,
@@ -183,6 +184,8 @@ class LoanPreview extends Equatable {
     this.installmentAmount = 0,
     this.lastInstallmentAmount = 0,
     this.firstDueOn,
+    this.firstDueGraceDays = 0,
+    this.firstDueChoice,
     this.lastDueOn,
     this.closesInMonths = 0,
     this.closesInDays = 0,
@@ -215,6 +218,7 @@ class LoanPreview extends Equatable {
     this.byajPenaltyWaived = 0,
     this.byajLateMonths = 0,
     this.cancelReason,
+    this.assignedTo,
     this.purpose,
     this.purposeOther,
     this.asset,
@@ -238,6 +242,7 @@ class LoanPreview extends Equatable {
       borrowerId: borrower?['id'] as String?,
       borrowerName: borrower?['name'] as String?,
       borrowerMobile: borrower?['mobile'] as String?,
+      borrowerAddress: borrower?['address'] as String?,
       note: j['note'] as String?,
       principal: _num(j['principal']),
       givenOn: _date(j['givenOn']) ?? DateTime.now(),
@@ -274,6 +279,8 @@ class LoanPreview extends Equatable {
       installmentAmount: _num(j['installmentAmount']),
       lastInstallmentAmount: _num(j['lastInstallmentAmount']),
       firstDueOn: _date(j['firstDueOn']),
+      firstDueGraceDays: (j['firstDueGraceDays'] as num?)?.toInt() ?? 0,
+      firstDueChoice: FirstDueChoice.fromJson(j['firstDueChoice']),
       lastDueOn: _date(j['lastDueOn']),
       closesInMonths: (closesIn?['months'] as num?)?.toInt() ?? 0,
       closesInDays: (closesIn?['days'] as num?)?.toInt() ?? 0,
@@ -309,6 +316,7 @@ class LoanPreview extends Equatable {
         (j['byajPenalty'] as Map<String, dynamic>?)?['waived'],
       ),
       cancelReason: j['cancelReason'] as String?,
+      assignedTo: j['assignedTo'] as String?,
       purpose: LoanPurpose.fromJson(j['purpose']),
       purposeOther: j['purposeOther'] as String?,
       asset: LoanAsset.fromJson(j['asset']),
@@ -332,6 +340,9 @@ class LoanPreview extends Equatable {
   final String? borrowerId;
   final String? borrowerName;
   final String? borrowerMobile;
+
+  /// Short address ("Rampur, Bareilly"); only in report answers.
+  final String? borrowerAddress;
   final String? note;
   final double principal;
   final DateTime givenOn;
@@ -361,6 +372,19 @@ class LoanPreview extends Equatable {
   final double installmentAmount;
   final double lastInstallmentAmount;
   final DateTime? firstDueOn;
+
+  /// Days the first EMI was moved later without extra interest (0 = none).
+  final int firstDueGraceDays;
+
+  /// Preview only: the first EMI is later than usual and the lender chooses
+  /// grace (EMI as usual) or interest for the extra days. Null otherwise.
+  final FirstDueChoice? firstDueChoice;
+
+  /// "10 days (no extra interest)", or null when no grace was given.
+  String? get firstDueGraceText => firstDueGraceDays <= 0
+      ? null
+      : '${firstDueGraceDays == 1 ? '1 day' : '$firstDueGraceDays days'} '
+            '(no extra interest)';
   final DateTime? lastDueOn;
   final int closesInMonths;
   final int closesInDays;
@@ -419,6 +443,11 @@ class LoanPreview extends Equatable {
   final String? cancelReason;
 
   /// What the loan is for (null on older loans), and the text for "Other".
+  /// Dealer the loan is assigned to; null = the lender's own loan.
+  final String? assignedTo;
+
+  /// "Sharma Motors" or "AK Finance".
+  String get assignedToLabel => assignedToLabelOf(assignedTo);
   final LoanPurpose? purpose;
   final String? purposeOther;
 
@@ -526,6 +555,7 @@ class LoanPreview extends Equatable {
     status,
     borrowerId,
     borrowerName,
+    borrowerAddress,
     principal,
     givenOn,
     payout,
@@ -544,6 +574,8 @@ class LoanPreview extends Equatable {
     installmentAmount,
     lastInstallmentAmount,
     firstDueOn,
+    firstDueGraceDays,
+    firstDueChoice,
     lastDueOn,
     closesInMonths,
     closesInDays,
@@ -572,6 +604,7 @@ class LoanPreview extends Equatable {
     byajPenaltyTotal,
     byajPenaltyDue,
     byajPenaltyWaived,
+    assignedTo,
     purpose,
     purposeOther,
     asset,
@@ -579,6 +612,39 @@ class LoanPreview extends Equatable {
     assetHistory,
     warnings,
   ];
+}
+
+/// First EMI later than usual: the EMI with grace (no interest for the extra
+/// days) and with interest for them (client requirement, 16 Dec 2026).
+class FirstDueChoice extends Equatable {
+  const FirstDueChoice({
+    required this.lateDays,
+    required this.grace,
+    required this.withGraceEmi,
+    required this.withoutGraceEmi,
+  });
+
+  static FirstDueChoice? fromJson(Object? j) {
+    if (j is! Map<String, dynamic>) return null;
+    double emi(Object? m) =>
+        ((m as Map<String, dynamic>?)?['installmentAmount'] as num?)
+            ?.toDouble() ??
+        0;
+    return FirstDueChoice(
+      lateDays: (j['lateDays'] as num?)?.toInt() ?? 0,
+      grace: j['grace'] == true,
+      withGraceEmi: emi(j['withGrace']),
+      withoutGraceEmi: emi(j['withoutGrace']),
+    );
+  }
+
+  final int lateDays;
+  final bool grace;
+  final double withGraceEmi;
+  final double withoutGraceEmi;
+
+  @override
+  List<Object?> get props => [lateDays, grace, withGraceEmi, withoutGraceEmi];
 }
 
 /// A loan's interest: total (as scheduled; byaj counted up to today), paid, waived, left.

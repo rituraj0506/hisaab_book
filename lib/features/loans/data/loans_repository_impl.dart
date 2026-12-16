@@ -19,6 +19,7 @@ class LoansRepositoryImpl implements LoansRepository {
     String? cursor,
     int limit = 20,
     bool numberPending = false,
+    String? assignedTo,
   }) async {
     final query = search?.trim();
     final body = await _client.get<Map<String, dynamic>>(
@@ -30,6 +31,7 @@ class LoansRepositoryImpl implements LoansRepository {
         if (query != null && query.isNotEmpty) 'search': query,
         'cursor': ?cursor,
         if (numberPending) 'numberPending': 'true',
+        'assignedTo': ?assignedTo,
       },
     );
     final data = body['data'] as Map<String, dynamic>;

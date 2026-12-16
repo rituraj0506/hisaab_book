@@ -57,6 +57,13 @@ class LoanAsset extends Equatable {
   List<Object?> get props => [vehicleNumber, chassisNumber, details];
 }
 
+/// The lender's own business, shown when a loan is not assigned to a dealer.
+const kOwnBusiness = 'AK Finance';
+
+/// "Sharma Motors", or [kOwnBusiness] for the lender's own loan.
+String assignedToLabelOf(String? dealer) =>
+    (dealer ?? '').trim().isEmpty ? kOwnBusiness : dealer!.trim();
+
 /// One change to purpose / numbers after the loan was saved.
 class AssetChange extends Equatable {
   const AssetChange({required this.field, this.from, this.to});
@@ -75,6 +82,7 @@ class AssetChange extends Equatable {
   String get label => switch (field) {
     'purpose' => 'Purpose',
     'purposeOther' => 'Purpose (other)',
+    'assignedTo' => 'Assigned to',
     'vehicleNumber' => 'Vehicle number',
     'chassisNumber' => 'Chassis number',
     'details' => 'Details',
@@ -83,6 +91,7 @@ class AssetChange extends Equatable {
 
   /// A value as shown: purpose keys become their names; empty is "—".
   String show(String? v) {
+    if (field == 'assignedTo') return assignedToLabelOf(v);
     if (v == null || v.isEmpty) return '—';
     if (field == 'purpose') return LoanPurpose.fromJson(v)?.label ?? v;
     return v;

@@ -12,6 +12,7 @@ class LoanPage {
 abstract class LoansRepository {
   /// Newest first. [search]: borrower name, mobile, loan number, or vehicle /
   /// chassis number. [numberPending]: only open vehicle loans with no number yet.
+  /// [assignedTo]: "self" (the lender's own loans) or a dealer name.
   Future<LoanPage> listLoans({
     LoanStatus? status,
     String? borrowerId,
@@ -19,6 +20,7 @@ abstract class LoansRepository {
     String? cursor,
     int limit = 20,
     bool numberPending = false,
+    String? assignedTo,
   });
 
   /// How many open vehicle loans still wait for their vehicle number.

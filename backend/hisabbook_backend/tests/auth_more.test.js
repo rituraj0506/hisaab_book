@@ -162,10 +162,10 @@ describe('tokens', () => {
     expect((await api().post('/api/v1/auth/refresh').send({})).status).toBe(400);
   });
 
-  test('a refresh token sent twice at the same moment works only once', async () => {
+  test('a refresh token sent twice at the same moment works for both (2-minute window, 16 Dec 2026)', async () => {
     const o = await registerOwner();
     const [a, b] = await Promise.all([refresh(o.refreshToken), refresh(o.refreshToken)]);
-    expect([a.status, b.status].sort()).toEqual([200, 401]);
+    expect([a.status, b.status]).toEqual([200, 200]);
   });
 
   test('at most 10 phones stay logged in: the 11th login drops the oldest', async () => {

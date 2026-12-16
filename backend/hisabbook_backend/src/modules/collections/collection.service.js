@@ -197,9 +197,13 @@ const collectedOn = (ownerId, day) =>
   ledgerTotal(ownerId, Transaction.TRANSACTION_TYPE.PAYMENT, day, day);
 
 /** Every open loan of the owner, as collection rows on `today` (coming up to `until`). */
-async function openLoanRows(ownerId, today, until) {
-  const loans = await Loan.find({ ownerId, status: LOAN_STATUS.ACTIVE })
-    .populate('borrowerId', 'name mobile')
+/**
+ * `opts.loanFilter`: extra conditions on the loans (reports: one dealer).
+ * `opts.withAddress`: also load the borrower's address (reports show it short).
+ */
+async function openLoanRows(ownerId, today, until, { loanFilter = {}, withAddress = false } = {}) {
+  const loans = await Loan.find({ ownerId, status: LOAN_STATUS.ACTIVE, ...loanFilter })
+    .populate('borrowerId', withAddress ? 'name mobile address' : 'name mobile')
     .lean();
   return loans.map((loan) => collectionRow(loan, today, until));
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -7,7 +8,13 @@ import '../../../borrowers/presentation/widgets/borrowers_empty_state.dart';
 import '../../../loans/presentation/pages/loan_details_page.dart';
 import '../../../loans/presentation/widgets/loan_card.dart';
 import '../../../loans/presentation/widgets/loan_form_widgets.dart';
+import '../../../../core/network/dio_client.dart';
+import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../data/models/par_models.dart';
+import '../../data/models/statement_models.dart';
+import '../../domain/reports_repository.dart';
+import '../../pdf/report_pdf.dart';
+import 'report_pdf_page.dart';
 import '../cubits/par_cubit.dart';
 
 /// "52.8%" or "0%".
@@ -16,7 +23,13 @@ String pct(double v) =>
 
 /// Portfolio at Risk: how much of the money out is stuck with late loans.
 class ParView extends StatefulWidget {
-  const ParView({super.key});
+  const ParView({super.key, this.share = shareReportWithPhone, this.fonts});
+
+  /// Shares a bucket's PDF (tests pass their own).
+  final ReportSharer share;
+
+  /// Fonts for the PDF (tests pass their own; the app loads Roboto).
+  final Future<({pw.Font regular, pw.Font bold})> Function()? fonts;
 
   @override
   State<ParView> createState() => _ParViewState();
@@ -29,6 +42,65 @@ class _ParViewState extends State<ParView> {
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  /// Buckets whose PDF is being made (the icon shows a spinner).
+  final _making = <String>{};
+
+  /// One "Late by days" bucket as its own PDF (owner, 16 Dec 2026): only the
+  /// late loans of that bucket, with address, for and assigned to.
+  Future<void> _download(ParBucket bucket) async {
+    if (_making.contains(bucket.key)) return;
+    final repo = context.read<ReportsRepository>();
+    final messenger = ScaffoldMessenger.of(context);
+    String lender = 'AK Finance';
+    String? mobile;
+    try {
+      final user = context.read<AuthCubit>().state.user;
+      lender = user?.displayName ?? lender;
+      mobile = user?.mobile;
+    } catch (_) {
+      // Not logged in (tests): the business name.
+    }
+    setState(() => _making.add(bucket.key));
+    try {
+      final par = await repo.par(bucket: bucket.key);
+      final fonts = widget.fonts != null
+          ? await widget.fonts!()
+          : await loadReportFonts();
+      final now = DateTime.now();
+      final bytes = await buildReportPdf(
+        ReportPdfInput(
+          type: ReportType.par,
+          lender: lender,
+          lenderMobile: mobile,
+          generatedAt: now,
+          par: par,
+          parBucket: (key: bucket.key, label: bucket.label),
+        ),
+        regular: fonts.regular,
+        bold: fonts.bold,
+      );
+      await widget.share(
+        bytes,
+        riskBucketFileName(bucket.key, now),
+        ReportFormat.pdf,
+      );
+    } catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              e is ApiException
+                  ? e.message
+                  : 'Could not make the PDF. Check your internet and try again.',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _making.remove(bucket.key));
+    }
   }
 
   Future<void> _open(ParItem item) async {
@@ -77,6 +149,8 @@ class _ParViewState extends State<ParView> {
                 buckets: r.buckets,
                 selected: state.bucket,
                 onTap: cubit.selectBucket,
+                making: _making,
+                onDownload: _download,
               ),
               const SizedBox(height: 18),
               Row(
@@ -247,11 +321,15 @@ class _Buckets extends StatelessWidget {
     required this.buckets,
     required this.selected,
     required this.onTap,
+    required this.making,
+    required this.onDownload,
   });
 
   final List<ParBucket> buckets;
   final String? selected;
   final ValueChanged<String> onTap;
+  final Set<String> making;
+  final ValueChanged<ParBucket> onDownload;
 
   @override
   Widget build(BuildContext context) {
@@ -270,6 +348,11 @@ class _Buckets extends StatelessWidget {
               bucket: b,
               selected: b.key == selected,
               onTap: () => onTap(b.key),
+              making: making.contains(b.key),
+              // Late buckets with loans only: "Not late" and empty ones have no file.
+              onDownload: b.key != 'current' && b.count > 0
+                  ? () => onDownload(b)
+                  : null,
             ),
           ],
         ],
@@ -283,11 +366,17 @@ class _BucketRow extends StatelessWidget {
     required this.bucket,
     required this.selected,
     required this.onTap,
+    this.making = false,
+    this.onDownload,
   });
 
   final ParBucket bucket;
   final bool selected;
   final VoidCallback onTap;
+  final bool making;
+
+  /// Null: no download for this bucket.
+  final VoidCallback? onDownload;
 
   @override
   Widget build(BuildContext context) {
@@ -323,6 +412,28 @@ class _BucketRow extends StatelessWidget {
                       color: AppColors.textSecondary,
                     ),
                   ),
+                  if (onDownload != null)
+                    SizedBox(
+                      width: 36,
+                      height: 28,
+                      child: making
+                          ? const Center(
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            )
+                          : IconButton(
+                              key: ValueKey('par-download-${bucket.key}'),
+                              tooltip: 'Download PDF',
+                              padding: EdgeInsets.zero,
+                              iconSize: 20,
+                              color: AppColors.primary,
+                              icon: const Icon(Icons.download_rounded),
+                              onPressed: onDownload,
+                            ),
+                    ),
                 ],
               ),
               const SizedBox(height: 6),

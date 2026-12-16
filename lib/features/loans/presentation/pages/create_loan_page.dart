@@ -74,6 +74,9 @@ class _CreateLoanPageState extends State<CreateLoanPage> {
     _c.note.addListener(
       () => _cubit.update((x) => x.copyWith(note: _c.note.text)),
     );
+    _c.dealerName.addListener(
+      () => _cubit.update((x) => x.copyWith(dealerName: _c.dealerName.text)),
+    );
     _c.purposeOther.addListener(
       () => _cubit.update((x) => x.copyWith(purposeOther: _c.purposeOther.text)),
     );

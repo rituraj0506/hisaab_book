@@ -77,9 +77,10 @@ function verifyRefreshToken(refreshToken) {
 async function refresh({ refreshToken }) {
   const payload = verifyRefreshToken(refreshToken);
 
-  const consumed = await authRepository.consumeSession(payload.sub, sha256(payload.jti));
-  if (!consumed) {
-    // A valid but already-used token: it may have been stolen. Log out everywhere.
+  const use = await authRepository.rotateSession(payload.sub, sha256(payload.jti));
+  if (use === 'reused') {
+    // A valid token used again long after it was swapped: it may have been stolen.
+    // Log out everywhere. (A second use within a short window is allowed: see rotateSession.)
     await authRepository.revokeAllSessions(payload.sub);
     throw ApiError.unauthorized('Session expired. Please log in again.');
   }

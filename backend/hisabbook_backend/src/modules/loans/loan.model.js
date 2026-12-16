@@ -92,6 +92,8 @@ const loanSchema = new mongoose.Schema(
     interestTotalPaise: optionalPaise, // total interest of the loan
     upfrontInterestPaise: optionalPaise,
     installmentsTotalPaise: optionalPaise,
+    // First EMI moved later without interest for the extra days (owner, 16 Dec 2026).
+    firstDueGraceDays: { type: Number, min: 0 },
 
     // --- Charges and payout --------------------------------------------------------------
     charges: { type: [chargeSchema], default: [] },
@@ -149,6 +151,9 @@ const loanSchema = new mongoose.Schema(
     // the vehicle number may come months later. Changing these never touches money.
     purpose: { type: String, default: undefined },
     purposeOther: { type: String, trim: true, maxlength: 40 },
+    // Assigned to (owner, 16 Dec 2026): a dealer's name, or nothing for the lender's own loan.
+    assignedTo: { type: String, trim: true, maxlength: 60 },
+    assignedToKey: { type: String }, // lower case, for filters (loan.dealer.js)
     asset: {
       type: new mongoose.Schema(
         {
@@ -195,6 +200,7 @@ loanSchema.index({ ownerId: 1, borrowerId: 1, status: 1 });
 loanSchema.index({ ownerId: 1, loanNumber: 1 }, { unique: true });
 // Search and "same number" warnings by vehicle / chassis number.
 loanSchema.index({ ownerId: 1, 'asset.vehicleKey': 1 }, { partialFilterExpression: { 'asset.vehicleKey': { $type: 'string' } } });
+loanSchema.index({ ownerId: 1, assignedToKey: 1 }, { partialFilterExpression: { assignedToKey: { $type: 'string' } } });
 loanSchema.index({ ownerId: 1, 'asset.chassisKey': 1 }, { partialFilterExpression: { 'asset.chassisKey': { $type: 'string' } } });
 loanSchema.index(
   { ownerId: 1, idempotencyKey: 1 },
