@@ -87,7 +87,7 @@ void main() {
     });
 
     test(
-      'GET /reports/statement: type, from, to (no dates for overdue)',
+      'GET /reports/statement: type, from, to (overdue: dates optional, 18 Dec 2026)',
       () async {
         FlutterSecureStorage.setMockInitialValues({});
         final adapter = FakeAdapter(
@@ -126,6 +126,12 @@ void main() {
           from: DateTime(2027, 1, 1),
           to: DateTime(2027, 1, 31),
         );
+        expect(adapter.requests.last.queryParameters, {
+          'type': 'overdue',
+          'from': '2027-01-01',
+          'to': '2027-01-31',
+        });
+        await repo.statement(ReportType.overdue);
         expect(adapter.requests.last.queryParameters, {'type': 'overdue'});
       },
     );
@@ -287,13 +293,15 @@ void main() {
       },
     );
 
-    testWidgets('overdue: no dates to choose, as of today', (tester) async {
+    testWidgets('overdue: All time by default (no dates sent), 18 Dec 2026', (
+      tester,
+    ) async {
       final repo = await pumpPage(tester, type: ReportType.overdue);
-      expect(find.text('Last month'), findsNothing);
-      await see(tester, find.text('As of today, 20 Jan 2027.'));
-      expect(find.text('As of today, 20 Jan 2027.'), findsOneWidget);
+      await see(tester, find.text('All time, as of today, 20 Jan 2027.'));
+      expect(find.text('All time, as of today, 20 Jan 2027.'), findsOneWidget);
       await make(tester);
       expect(repo.statementCalls.single.$1, ReportType.overdue);
+      expect(repo.statementCalls.single.$2, isNull);
       expect(shared.single.$2, 'akfinance_overdue_2027-01-20.pdf');
     });
 
@@ -310,12 +318,11 @@ void main() {
       await see(tester, find.text('Profit'));
       await tester.tap(find.text('Profit'));
       await tester.pumpAndSettle();
-      await see(tester, find.text('All years'));
-      await tester.tap(find.text('All years'));
-      await tester.pumpAndSettle();
+      // Profit uses the time chips (18 Dec 2026): This month by default.
+      expect(find.text('All years'), findsNothing);
       shared.clear();
       await make(tester);
-      expect(repo.calls.last.$1, KamaiPeriod.year);
+      expect(repo.kamaiRanges.last, (DateTime(2027, 1), DateTime(2027, 1, 31)));
       expect(shared.single.$2, 'akfinance_profit_2027-01-20.pdf');
     });
 

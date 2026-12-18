@@ -178,21 +178,31 @@ String modeLabel(Object? m) => switch (m) {
 };
 
 String reportPeriod(ReportPdfInput input) {
-  final base = _reportPeriod(input);
+  var base = _reportPeriod(input);
+  final show = input.statement?.show ?? ExpectedShow.all;
+  if (input.type == ReportType.expected && show != ExpectedShow.all) {
+    base = '$base · ${show.label} only';
+  }
   final dealer = input.assignedToLabel;
   return dealer == null ? base : '$base · Assigned to: $dealer';
 }
 
 String _reportPeriod(ReportPdfInput input) {
   final s = input.statement;
-  if (s != null && s.from != null && s.to != null) {
-    return '${AppTheme.date(s.from!)} to ${AppTheme.date(s.to!)}';
-  }
+  final dates = s != null && s.from != null && s.to != null
+      ? '${AppTheme.date(s.from!)} to ${AppTheme.date(s.to!)}'
+      : null;
   if (s != null && s.type.hasScope) {
     final which = s.allLoans ? 'All loans (closed too)' : 'Open loans';
-    return '$which · as of ${AppTheme.date(s.asOf)}';
+    return dates == null
+        ? '$which · as of ${AppTheme.date(s.asOf)}'
+        : '$dates · $which';
   }
+  if (dates != null) return dates;
   final k = input.kamai;
+  if (k != null && k.from != null && k.to != null) {
+    return '${AppTheme.date(k.from!)} to ${AppTheme.date(k.to!)}';
+  }
   if (k != null) {
     return k.period == KamaiPeriod.month ? 'Year ${k.year}' : 'All years';
   }
@@ -447,6 +457,9 @@ ReportTables _overdue(String title, String period, ReportStatement s) {
     title: title,
     period: period,
     landscape: true,
+    note: s.from != null
+        ? 'Only EMIs due in this time that are late and unpaid today. Balance = the whole loan balance.'
+        : null,
     summary: [
       ('Late loans', _int(t['count'])),
       ('Late amount', _money(t['overdue'])),
@@ -701,7 +714,11 @@ ReportTables _perCustomer(String title, String period, ReportStatement s) {
       ('Waived', _money(t['waived'])),
       ('$what left', _money(t['left'])),
     ],
-    note: s.type == ReportType.interest
+    note: s.from != null
+        ? (s.type == ReportType.interest
+              ? 'Only EMIs due in this time (byaj: months due in this time). Interest taken at the loan date counts on the loan date.'
+              : 'Only EMIs due in this time. Byaj loans: automatic late penalty of the months due in this time; penalty added by hand shows in All time.')
+        : s.type == ReportType.interest
         ? 'Total = interest of the loan as scheduled (byaj: counted up to today). Waived = interest let go when settling early.'
         : 'Penalty is kept apart from the EMIs. Total = automatic late penalty + penalty added by hand.',
     sections: [

@@ -1,5 +1,6 @@
 // Risk: a download icon on each late "Late by days" bucket gives a PDF of only
-// that bucket's loans (client requirement, 16 Dec 2026).
+// that bucket's loans (client requirement, 16 Dec 2026); an Excel icon next to
+// it gives the same loans as an .xlsx file (client requirement, 18 Dec 2026).
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -16,6 +17,7 @@ import 'package:hisabbook/features/reports/export/report_tables.dart';
 import 'package:hisabbook/features/reports/pdf/report_pdf.dart';
 import 'package:hisabbook/features/reports/presentation/cubits/par_cubit.dart';
 import 'package:hisabbook/features/reports/presentation/pages/par_view.dart';
+import 'package:hisabbook/features/reports/presentation/pages/report_pdf_page.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import 'kamai_test.dart' show FakeReportsRepository, parJson;
@@ -74,17 +76,23 @@ void main() {
         riskBucketFileName('180+', DateTime(2027, 4, 20)),
         'akfinance_risk_180plus_2027-04-20.pdf',
       );
+      expect(
+        riskBucketFileName('31-60', DateTime(2027, 4, 20), extension: 'xlsx'),
+        'akfinance_risk_31-60_2027-04-20.xlsx',
+      );
     });
   });
 
   group('Risk screen', () {
     late List<(Uint8List, String)> shared;
+    late List<ReportFormat> formats;
 
     Future<FakeReportsRepository> pump(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.75;
       addTearDown(tester.view.reset);
       shared = [];
+      formats = [];
       final repo = FakeReportsRepository();
       await tester.pumpWidget(
         RepositoryProvider<ReportsRepository>.value(
@@ -99,8 +107,10 @@ void main() {
                     regular: _font('Roboto-Regular.ttf'),
                     bold: _font('Roboto-Bold.ttf'),
                   ),
-                  share: (bytes, name, format) async =>
-                      shared.add((bytes, name)),
+                  share: (bytes, name, format) async {
+                    shared.add((bytes, name));
+                    formats.add(format);
+                  },
                 ),
               ),
             ),
@@ -121,7 +131,14 @@ void main() {
           findsOneWidget,
           reason: key,
         );
+        expect(
+          find.byKey(ValueKey('par-excel-$key')),
+          findsOneWidget,
+          reason: key,
+        );
       }
+      expect(find.byKey(const ValueKey('par-excel-current')), findsNothing);
+      expect(find.byKey(const ValueKey('par-excel-61-90')), findsNothing);
       expect(
         find.byKey(const ValueKey('par-download-current')),
         findsNothing,
@@ -148,6 +165,26 @@ void main() {
       expect(shared, hasLength(1));
       expect(shared.single.$2, startsWith('akfinance_risk_31-60_'));
       expect(latin1.decode(shared.single.$1.sublist(0, 5)), '%PDF-');
+    });
+
+    testWidgets('Excel icon on 31–60: shares an .xlsx of that bucket', (
+      tester,
+    ) async {
+      final repo = await pump(tester);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('par-excel-31-60')));
+        for (var i = 0; i < 50 && shared.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(repo.parCalls.last.$1, '31-60');
+      expect(shared, hasLength(1));
+      expect(shared.single.$2, startsWith('akfinance_risk_31-60_'));
+      expect(shared.single.$2, endsWith('.xlsx'));
+      expect(latin1.decode(shared.single.$1.sublist(0, 2)), 'PK'); // a zip
+      expect(formats.single, ReportFormat.excel);
     });
 
     testWidgets('offline: a message, nothing shared', (tester) async {

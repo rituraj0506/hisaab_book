@@ -6,16 +6,19 @@
  *                open or closed (closed ones show as paid).
  *  - collection: payments received from … to, with where each went.
  *  - lent:       loans given from … to: amount, charges / upfront interest kept, money handed over.
- *  - overdue:    open loans late today (from / to not used): days late, late amount, balance.
+ *  - overdue:    open loans late today: days late, late amount, balance. With from / to (owner,
+ *                18 Dec 2026): only the late EMIs due in the range.
+ *  - interest / penalty: per customer. With from / to: only the EMIs (byaj: months) due in the
+ *                range. No from / to = all time, as before.
  */
 const mongoose = require('mongoose');
 const Loan = require('../loans/loan.model');
 const Transaction = require('../transactions/transaction.model');
 const { LOAN_STATUS } = require('../../constants/loan_status');
 const { todayInIndia } = require('../loans/loan.validation');
-const { effectiveKishte, byajTerms } = require('../loans/loan.penalty');
-const { byajOwedPaise, formatDate, kishtDuePaise, toLoanResponse } = require('../loans/loan.service');
-const { LOAN_KIND, byajDueDates, byajAccruedPaise } = require('../loans/engine');
+const { effectiveKishte, byajTerms, byajPenaltyInRange } = require('../loans/loan.penalty');
+const { byajOwedPaise, formatDate, kishtDuePaise, penaltyTotals, toLoanResponse } = require('../loans/loan.service');
+const { LOAN_KIND, addDays, byajDueDates, byajAccruedPaise, daysBetween } = require('../loans/engine');
 const { openLoanRows } = require('../collections/collection.service');
 const { dealerCondition } = require('../loans/loan.dealer');
 const { shortAddress } = require('../../utils/address');
@@ -53,6 +56,9 @@ const TYPE = Object.freeze({
   PENALTY: 'penalty',
 });
 
+/** Expected repayments: which EMIs (owner, 18 Dec 2026). Part-paid counts as unpaid. */
+const SHOW = Object.freeze({ ALL: 'all', PAID: 'paid', UNPAID: 'unpaid' });
+
 /** Reports with no date range (as of today). */
 const AS_OF_TODAY = new Set([TYPE.OVERDUE, TYPE.INTEREST, TYPE.PENALTY]);
 
@@ -66,11 +72,11 @@ function sum(rows, field) {
   return toRupees(rows.reduce((t, r) => t + Math.round(r[field] * 100), 0));
 }
 
-async function expectedRows(ownerId, from, to, today, loanFilter) {
+async function expectedRows(ownerId, from, to, today, loanFilter, show = SHOW.ALL) {
   const loans = await Loan.find({ ownerId, status: { $ne: LOAN_STATUS.CANCELLED }, ...loanFilter })
     .populate('borrowerId', 'name mobile address')
     .lean();
-  const rows = [];
+  let rows = [];
   for (const loan of loans) {
     const base = {
       loanId: String(loan._id),
@@ -107,6 +113,10 @@ async function expectedRows(ownerId, from, to, today, loanFilter) {
   }
   rows.sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.borrower.localeCompare(b.borrower)
     || (a.kishtNo ?? 0) - (b.kishtNo ?? 0));
+  if (show !== SHOW.ALL) {
+    const wantLeft = show === SHOW.UNPAID;
+    rows = rows.filter((r) => (r.left > 0) === wantLeft);
+  }
   return { rows, totals: { due: sum(rows, 'due'), paid: sum(rows, 'paid'), left: sum(rows, 'left') } };
 }
 
@@ -184,7 +194,8 @@ async function lentRows(ownerId, from, to, loanFilter) {
   return { rows, totals: { ...totals, count: rows.length } };
 }
 
-async function overdueRows(ownerId, today, loanFilter) {
+async function overdueRows(ownerId, today, loanFilter, range) {
+  if (range) return overdueInRange(ownerId, today, loanFilter, range);
   const rows = (await openLoanRows(ownerId, today, today, { loanFilter, withAddress: true }))
     .filter((r) => r.loan.daysOverdue > 0)
     .sort((a, b) => b.loan.daysOverdue - a.loan.daysOverdue)
@@ -204,11 +215,97 @@ async function overdueRows(ownerId, today, loanFilter) {
 }
 
 /**
+ * Overdue with dates (owner, 18 Dec 2026, D1): open loans with EMIs (byaj: months) due from …
+ * to that are late today and not fully paid. Late amount, count and "late since" are of those
+ * EMIs only; balance is the loan's whole balance. A due date of today is not late yet.
+ */
+async function overdueInRange(ownerId, today, loanFilter, { from, to }) {
+  const until = to < today ? to : addDays(today, -1);
+  if (from > until) return { rows: [], totals: { count: 0, overdue: 0, balance: 0 } };
+  const active = { ...loanFilter, status: LOAN_STATUS.ACTIVE };
+  const [{ rows: dues }, open] = await Promise.all([
+    expectedRows(ownerId, from, until, today, active, SHOW.UNPAID),
+    openLoanRows(ownerId, today, today, { loanFilter, withAddress: true }),
+  ]);
+  const late = new Map();
+  for (const d of dues) {
+    const l = late.get(d.loanId) ?? { count: 0, paise: 0, oldest: d.dueOn };
+    l.count += 1;
+    l.paise += Math.round(d.left * 100);
+    if (d.dueOn < l.oldest) l.oldest = d.dueOn;
+    late.set(d.loanId, l);
+  }
+  const rows = open
+    .filter((r) => late.has(r.loan.id))
+    .map((r) => {
+      const l = late.get(r.loan.id);
+      return {
+        loanNumber: r.loan.loanNumber ?? '',
+        borrower: r.loan.borrower?.name ?? '',
+        mobile: r.loan.borrower?.mobile ?? '',
+        kind: r.loan.kind,
+        ...assetCols(r.loan),
+        lateSince: l.oldest,
+        days: daysBetween(l.oldest, today),
+        lateCount: l.count,
+        overdue: toRupees(l.paise),
+        balance: r.loan.totalOutstanding,
+      };
+    })
+    .sort((a, b) => b.days - a.days || a.borrower.localeCompare(b.borrower));
+  return { rows, totals: { count: rows.length, overdue: sum(rows, 'overdue'), balance: sum(rows, 'balance') } };
+}
+
+/**
+ * Interest or penalty of one loan for EMIs (byaj: months) due from … to (owner, 18 Dec 2026, D2),
+ * in rupees. EMI loans: interest taken at the loan date counts on the loan date.
+ */
+function amountsInRange(loan, today, which, { from, to }) {
+  const active = loan.status === LOAN_STATUS.ACTIVE;
+  const r = (p) => ({ total: toRupees(p.totalPaise), paid: toRupees(p.paidPaise),
+    waived: toRupees(p.waivedPaise), left: toRupees(p.leftPaise) });
+  const inRange = (on) => on >= from && on <= to;
+  if (kindOf(loan) === LOAN_KIND.BYAJ) {
+    if (which === TYPE.PENALTY) {
+      return r(active ? byajPenaltyInRange(loan, today, from, to) : { totalPaise: 0, paidPaise: 0, waivedPaise: 0, leftPaise: 0 });
+    }
+    const terms = byajTerms(loan);
+    const dues = byajDueDates(terms.startOn, to);
+    const t = { totalPaise: 0, paidPaise: 0, waivedPaise: 0, leftPaise: 0 };
+    dues.forEach((d, i) => {
+      if (d < from) return;
+      const prev = i === 0 ? terms.startOn : dues[i - 1];
+      const monthPaise = byajAccruedPaise(terms, d) - byajAccruedPaise(terms, prev);
+      const left = active ? Math.max(0, Math.min(monthPaise, byajOwedPaise(loan, d))) : 0;
+      t.totalPaise += monthPaise;
+      t.paidPaise += monthPaise - left;
+      t.leftPaise += left;
+    });
+    return r(t);
+  }
+  const kishte = effectiveKishte(loan, today).filter((k) => inRange(formatDate(k.dueOn)));
+  if (which === TYPE.PENALTY) return r(penaltyTotals(kishte));
+  const t = { totalPaise: 0, paidPaise: 0, waivedPaise: 0, leftPaise: 0 };
+  for (const k of kishte) {
+    t.totalPaise += k.interestPaise ?? 0;
+    t.paidPaise += k.interestPaidPaise ?? 0;
+    t.waivedPaise += k.interestWaivedPaise ?? 0;
+  }
+  const upfront = loan.upfrontInterestPaise ?? 0;
+  if (upfront && inRange(formatDate(loan.startDate))) {
+    t.totalPaise += upfront;
+    t.paidPaise += upfront;
+  }
+  t.leftPaise = Math.max(0, t.totalPaise - t.paidPaise - t.waivedPaise);
+  return r(t);
+}
+
+/**
  * Interest or penalty of every loan, grouped by customer (name A–Z, then loan date), with a
  * subtotal per customer and a grand total. `scope`: 'open' (default) or 'all' (closed too);
  * cancelled loans never. Penalty report: only loans that ever had penalty.
  */
-async function perCustomerRows(ownerId, today, which, scope, loanFilter) {
+async function perCustomerRows(ownerId, today, which, scope, loanFilter, range) {
   const loans = await Loan.find({
     ownerId,
     ...loanFilter,
@@ -219,11 +316,18 @@ async function perCustomerRows(ownerId, today, which, scope, loanFilter) {
     .lean();
   const rows = [];
   for (const loan of loans) {
-    const r = toLoanResponse(loan, ymdDate(today), { withInstallments: false });
-    const amounts = which === TYPE.INTEREST
-      ? r.interestSummary
-      : { total: r.penaltyTotal ?? 0, paid: r.penaltyPaid ?? 0, waived: r.penaltyWaived ?? 0, left: r.penaltyLeft ?? 0 };
-    if (which === TYPE.PENALTY && amounts.total <= 0 && amounts.waived <= 0) continue;
+    let amounts;
+    if (range) {
+      amounts = amountsInRange(loan, today, which, range);
+      // With dates, a loan with nothing due in the range is not listed.
+      if (amounts.total <= 0 && amounts.waived <= 0) continue;
+    } else {
+      const r = toLoanResponse(loan, ymdDate(today), { withInstallments: false });
+      amounts = which === TYPE.INTEREST
+        ? r.interestSummary
+        : { total: r.penaltyTotal ?? 0, paid: r.penaltyPaid ?? 0, waived: r.penaltyWaived ?? 0, left: r.penaltyLeft ?? 0 };
+      if (which === TYPE.PENALTY && amounts.total <= 0 && amounts.waived <= 0) continue;
+    }
     rows.push({
       borrowerId: loan.borrowerId?._id?.toString() ?? '',
       borrower: borrowerName(loan),
@@ -265,29 +369,32 @@ async function perCustomerRows(ownerId, today, which, scope, loanFilter) {
   };
 }
 
-/** GET /reports/statement?type=&from=&to=&scope=&assignedTo= */
-async function getStatement(ownerId, { type, from, to, scope = 'open', assignedTo }) {
+/** GET /reports/statement?type=&from=&to=&scope=&assignedTo=&show= */
+async function getStatement(ownerId, { type, from, to, scope = 'open', assignedTo, show = SHOW.ALL }) {
   const today = todayInIndia();
   const f = loanFilterOf(assignedTo);
+  // Overdue / interest / penalty: dates are optional (none = all time, D3).
+  const range = from && to ? { from, to } : null;
   const data = {
-    [TYPE.EXPECTED]: () => expectedRows(ownerId, from, to, today, f),
+    [TYPE.EXPECTED]: () => expectedRows(ownerId, from, to, today, f, show),
     [TYPE.COLLECTION]: () => collectionRows(ownerId, from, to, f),
     [TYPE.LENT]: () => lentRows(ownerId, from, to, f),
-    [TYPE.OVERDUE]: () => overdueRows(ownerId, today, f),
-    [TYPE.INTEREST]: () => perCustomerRows(ownerId, today, TYPE.INTEREST, scope, f),
-    [TYPE.PENALTY]: () => perCustomerRows(ownerId, today, TYPE.PENALTY, scope, f),
+    [TYPE.OVERDUE]: () => overdueRows(ownerId, today, f, range),
+    [TYPE.INTEREST]: () => perCustomerRows(ownerId, today, TYPE.INTEREST, scope, f, range),
+    [TYPE.PENALTY]: () => perCustomerRows(ownerId, today, TYPE.PENALTY, scope, f, range),
   }[type];
   const { rows, totals, customers } = await data();
   return {
     type,
     asOf: today,
-    from: AS_OF_TODAY.has(type) ? null : from,
-    to: AS_OF_TODAY.has(type) ? null : to,
+    from: range?.from ?? null,
+    to: range?.to ?? null,
     ...(customers ? { scope, customers } : {}),
     assignedTo: assignedTo ?? null,
+    ...(type === TYPE.EXPECTED ? { show } : {}),
     rows,
     totals,
   };
 }
 
-module.exports = { TYPE, AS_OF_TODAY, getStatement, loanFilterOf };
+module.exports = { TYPE, SHOW, AS_OF_TODAY, getStatement, loanFilterOf };

@@ -57,6 +57,24 @@ enum ReportType {
 
   /// Open loans only, or all loans (interest and penalty reports).
   bool get hasScope => this == interest || this == penalty;
+
+  /// Dates are optional (owner, 18 Dec 2026): "All time" = as of today, as before.
+  bool get timeOptional => this == overdue || hasScope;
+
+  /// Shows the time chips on the Download reports page.
+  bool get hasTime => needsRange || timeOptional || this == kamai;
+}
+
+/// Expected repayments: which EMIs to list (owner, 18 Dec 2026).
+/// Unpaid = anything left, so a part-paid EMI is unpaid.
+enum ExpectedShow {
+  all('All'),
+  paid('Paid'),
+  unpaid('Unpaid');
+
+  const ExpectedShow(this.label);
+
+  final String label;
 }
 
 /// Rows and totals of one statement report (shape depends on [type]).
@@ -70,6 +88,7 @@ class ReportStatement extends Equatable {
     required this.totals,
     this.customers = const [],
     this.allLoans = false,
+    this.show = ExpectedShow.all,
   });
 
   factory ReportStatement.fromJson(Map<String, dynamic> j) => ReportStatement(
@@ -87,6 +106,10 @@ class ReportStatement extends Equatable {
         Map<String, dynamic>.from(c as Map),
     ],
     allLoans: j['scope'] == 'all',
+    show: ExpectedShow.values.firstWhere(
+      (s) => s.name == j['show'],
+      orElse: () => ExpectedShow.all,
+    ),
   );
 
   final ReportType type;
@@ -102,6 +125,9 @@ class ReportStatement extends Equatable {
   /// Interest / penalty reports: closed loans included.
   final bool allLoans;
 
+  /// Expected repayments: all, paid only or unpaid only.
+  final ExpectedShow show;
+
   @override
   List<Object?> get props => [
     type,
@@ -112,5 +138,6 @@ class ReportStatement extends Equatable {
     totals,
     customers,
     allLoans,
+    show,
   ];
 }

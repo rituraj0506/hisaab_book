@@ -4,8 +4,14 @@ import '../data/models/par_models.dart';
 import '../data/models/statement_models.dart';
 
 abstract class ReportsRepository {
-  /// Kamai bars: 12 months of [year] (default this year), or one per year.
-  Future<KamaiReport> kamai({required KamaiPeriod period, int? year});
+  /// Kamai bars: 12 months of [year] (default this year), or one per year;
+  /// with [from] and [to], one bar per month inside those dates.
+  Future<KamaiReport> kamai({
+    required KamaiPeriod period,
+    int? year,
+    DateTime? from,
+    DateTime? to,
+  });
 
   /// Graphs page: money in during [month] (any day of it), split for the pie.
   Future<MonthlyReport> monthly(DateTime month);
@@ -18,13 +24,15 @@ abstract class ReportsRepository {
     String? assignedTo,
   });
 
-  /// Rows for a report PDF ([from] / [to] for expected, collection and lent).
+  /// Rows for a report PDF ([from] / [to] for expected, collection and lent;
+  /// optional for overdue, interest and penalty: none = all time).
   Future<ReportStatement> statement(
     ReportType type, {
     DateTime? from,
     DateTime? to,
     bool allLoans = false,
     String? assignedTo,
+    ExpectedShow show = ExpectedShow.all,
   });
 
   /// Dealer names already used on loans ("Assigned to"), A–Z.

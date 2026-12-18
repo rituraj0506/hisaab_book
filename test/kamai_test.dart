@@ -402,8 +402,10 @@ class FakeReportsRepository implements ReportsRepository {
     DateTime? to,
     bool allLoans = false,
     String? assignedTo,
+    ExpectedShow show = ExpectedShow.all,
   }) async {
     statementCalls.add((type, from, to));
+    showAsked.add(show);
     allLoansAsked.add(allLoans);
     assignedToAsked.add(assignedTo);
     if (statementFailWith != null) {
@@ -418,6 +420,12 @@ class FakeReportsRepository implements ReportsRepository {
 
   final parCalls = <(String?, String)>[];
   Object? parFailWith;
+
+  /// The from–to sent with each profit call (null = by year).
+  final kamaiRanges = <(DateTime, DateTime)?>[];
+
+  /// The Paid / Unpaid filter sent with each statement call.
+  final showAsked = <ExpectedShow>[];
 
   /// The "Assigned to" filter sent with each statement / risk call.
   final assignedToAsked = <String?>[];
@@ -445,8 +453,14 @@ class FakeReportsRepository implements ReportsRepository {
   }
 
   @override
-  Future<KamaiReport> kamai({required KamaiPeriod period, int? year}) async {
+  Future<KamaiReport> kamai({
+    required KamaiPeriod period,
+    int? year,
+    DateTime? from,
+    DateTime? to,
+  }) async {
     calls.add((period, year));
+    kamaiRanges.add(from == null ? null : (from, to!));
     if (failWith != null) {
       final e = failWith!;
       failWith = null;

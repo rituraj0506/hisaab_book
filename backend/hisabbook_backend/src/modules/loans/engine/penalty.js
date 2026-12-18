@@ -29,18 +29,23 @@ function kishtAutoPenaltyPaise({ dueOn, clearedOn, rulePaise, graceDays }, asOf)
  * as of `asOf`. `paidLog` = [{ on, totalPaise }]: all byaj paid so far after each payment.
  */
 function byajLateMonths(terms, paidLog, graceDays, asOf) {
+  return byajLateDueDates(terms, paidLog, graceDays, asOf).length;
+}
+
+/** The due dates of those late byaj months, oldest first (reports by date, 18 Dec 2026). */
+function byajLateDueDates(terms, paidLog, graceDays, asOf) {
   const paidBy = (day) => {
     let total = 0;
     for (const p of paidLog) if (p.on <= day) total = p.totalPaise;
     return total;
   };
-  let count = 0;
+  const late = [];
   for (const d of byajDueDates(terms.startOn, asOf)) {
     const cutoff = penaltyCutoff(d, graceDays);
     if (asOf <= cutoff) continue;
-    if (paidBy(cutoff) < byajAccruedPaise(terms, d)) count += 1;
+    if (paidBy(cutoff) < byajAccruedPaise(terms, d)) late.push(d);
   }
-  return count;
+  return late;
 }
 
-module.exports = { penaltyCutoff, kishtAutoPenaltyPaise, byajLateMonths };
+module.exports = { penaltyCutoff, kishtAutoPenaltyPaise, byajLateMonths, byajLateDueDates };

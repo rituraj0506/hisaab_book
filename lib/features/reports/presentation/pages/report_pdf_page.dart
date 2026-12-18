@@ -65,13 +65,16 @@ enum ReportRange {
   lastMonth('Last month'),
   last3Months('Last 3 months'),
   thisYear('This year'),
-  custom('Choose dates');
+  custom('Choose dates'),
+
+  /// Overdue, interest and penalty only (owner, 18 Dec 2026): no dates, as of today.
+  allTime('All time');
 
   const ReportRange(this.label);
 
   final String label;
 
-  /// From–to for [today]; null for [custom].
+  /// From–to for [today]; null for [custom] and [allTime].
   DateTimeRange? range(DateTime today) {
     final t = DateTime(today.year, today.month, today.day);
     DateTime monthEnd(int y, int m) => DateTime(y, m + 1, 0);
@@ -92,7 +95,7 @@ enum ReportRange {
         start: DateTime(t.year),
         end: DateTime(t.year, 12, 31),
       ),
-      custom => null,
+      custom || allTime => null,
     };
   }
 }
@@ -133,13 +136,16 @@ class ReportPdfPage extends StatefulWidget {
 class _ReportPdfPageState extends State<ReportPdfPage> {
   late ReportType _type = widget.initialType;
   ReportFormat _format = ReportFormat.pdf;
-  ReportRange _rangeChoice = ReportRange.thisMonth;
+  late ReportRange _rangeChoice = widget.initialType.timeOptional
+      ? ReportRange.allTime
+      : ReportRange.thisMonth;
   late DateTimeRange _range = ReportRange.thisMonth.range(_today)!;
-  KamaiPeriod _kamaiPeriod = KamaiPeriod.month;
-  late int _kamaiYear = _today.year;
 
   /// Interest / penalty reports: closed loans too.
   bool _allLoans = false;
+
+  /// Expected repayments: all, paid only or unpaid only (owner, 18 Dec 2026).
+  ExpectedShow _show = ExpectedShow.all;
 
   /// "Assigned to" filter (owner, 16 Dec 2026): null = all loans, [_self] =
   /// the lender's own loans, else a dealer name. Dealers come from the server.
@@ -173,6 +179,27 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
   bool _working = false;
   String? _error;
 
+  /// No dates: overdue / interest / penalty as of today (D3).
+  bool get _allTime =>
+      _type.timeOptional && _rangeChoice == ReportRange.allTime;
+
+  /// Dates sent with the report, or null (all time / no time).
+  DateTimeRange? get _dates => _type.hasTime && !_allTime ? _range : null;
+
+  /// A new report: overdue / interest / penalty start on All time, the
+  /// others on the dates already chosen (This month at first).
+  void _chooseType(ReportType t) {
+    setState(() {
+      if (t.timeOptional && !_type.timeOptional) {
+        _rangeChoice = ReportRange.allTime;
+      } else if (!t.timeOptional && _rangeChoice == ReportRange.allTime) {
+        _rangeChoice = ReportRange.thisMonth;
+        _range = ReportRange.thisMonth.range(_today)!;
+      }
+      _type = t;
+    });
+  }
+
   DateTime get _today => widget.today ?? DateTime.now();
 
   Future<void> _pickRange() async {
@@ -194,6 +221,10 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
       _pickRange();
       return;
     }
+    if (r == ReportRange.allTime) {
+      setState(() => _rangeChoice = r);
+      return;
+    }
     setState(() {
       _rangeChoice = r;
       _range = r.range(_today)!;
@@ -201,8 +232,9 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
   }
 
   String? get _problem {
-    if (!_type.needsRange) return null;
-    if (_range.end.difference(_range.start).inDays > 366) {
+    final dates = _dates;
+    if (dates == null) return null;
+    if (dates.end.difference(dates.start).inDays > 366) {
       return 'Choose at most one year.';
     }
     return null;
@@ -224,10 +256,11 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
         statement: _type.isStatement
             ? await repo.statement(
                 _type,
-                from: _range.start,
-                to: _range.end,
+                from: _dates?.start,
+                to: _dates?.end,
                 allLoans: _allLoans,
                 assignedTo: _assignedTo,
+                show: _show,
               )
             : null,
         par: _type == ReportType.par
@@ -236,8 +269,9 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
         assignedToLabel: _dealerFilter ? _assignedToLabel : null,
         kamai: _type == ReportType.kamai
             ? await repo.kamai(
-                period: _kamaiPeriod,
-                year: _kamaiPeriod == KamaiPeriod.month ? _kamaiYear : null,
+                period: KamaiPeriod.month,
+                from: _range.start,
+                to: _range.end,
               )
             : null,
       );
@@ -326,77 +360,94 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
             _TypeTile(
               type: t,
               selected: t == _type,
-              onTap: () => setState(() => _type = t),
+              onTap: () => _chooseType(t),
             ),
             const SizedBox(height: 8),
           ],
           const SizedBox(height: 8),
-          if (_type.needsRange) ...[
+          if (_type.hasTime) ...[
             const FieldLabel('Time'),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (final r in ReportRange.values)
-                  ChoiceChip(
-                    label: Text(r.label),
-                    selected: _rangeChoice == r,
-                    onSelected: (_) => _chooseRange(r),
-                  ),
+                  if (r != ReportRange.allTime || _type.timeOptional)
+                    ChoiceChip(
+                      key: ValueKey('report-range-${r.name}'),
+                      label: Text(r.label),
+                      selected: _rangeChoice == r,
+                      onSelected: (_) => _chooseRange(r),
+                    ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              '${AppTheme.date(_range.start)} to ${AppTheme.date(_range.end)}',
+              _allTime
+                  ? 'All time, as of today, ${AppTheme.date(_today)}.'
+                  : '${AppTheme.date(_range.start)} to ${AppTheme.date(_range.end)}',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-          ] else if (_type == ReportType.kamai) ...[
-            const FieldLabel('Time'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final y in [_today.year, _today.year - 1])
-                  ChoiceChip(
-                    label: Text('Year $y'),
-                    selected:
-                        _kamaiPeriod == KamaiPeriod.month && _kamaiYear == y,
-                    onSelected: (_) => setState(() {
-                      _kamaiPeriod = KamaiPeriod.month;
-                      _kamaiYear = y;
-                    }),
-                  ),
-                ChoiceChip(
-                  label: const Text('All years'),
-                  selected: _kamaiPeriod == KamaiPeriod.year,
-                  onSelected: (_) =>
-                      setState(() => _kamaiPeriod = KamaiPeriod.year),
+            if (!_allTime && _type.timeOptional) ...[
+              const SizedBox(height: 4),
+              Text(
+                _type == ReportType.overdue
+                    ? 'Late EMIs that were due in this time.'
+                    : 'Only EMIs due in this time.',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textMuted,
                 ),
-              ],
-            ),
-          ] else ...[
-            if (_type.hasScope) ...[
-              const FieldLabel('Loans'),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: const Text('Open loans'),
-                    selected: !_allLoans,
-                    onSelected: (_) => setState(() => _allLoans = false),
-                  ),
-                  ChoiceChip(
-                    label: const Text('All loans'),
-                    selected: _allLoans,
-                    onSelected: (_) => setState(() => _allLoans = true),
-                  ),
-                ],
               ),
-              const SizedBox(height: 8),
             ],
+          ] else
             Text(
               'As of today, ${AppTheme.date(_today)}.',
               style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          if (_type.hasScope) ...[
+            const SizedBox(height: 12),
+            const FieldLabel('Loans'),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Open loans'),
+                  selected: !_allLoans,
+                  onSelected: (_) => setState(() => _allLoans = false),
+                ),
+                ChoiceChip(
+                  label: const Text('All loans'),
+                  selected: _allLoans,
+                  onSelected: (_) => setState(() => _allLoans = true),
+                ),
+              ],
+            ),
+          ],
+          if (_type == ReportType.expected) ...[
+            const SizedBox(height: 12),
+            const FieldLabel('Show'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final s in ExpectedShow.values)
+                  ChoiceChip(
+                    key: ValueKey('report-show-${s.name}'),
+                    label: Text(s.label),
+                    selected: _show == s,
+                    onSelected: (_) => setState(() => _show = s),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              switch (_show) {
+                ExpectedShow.all => 'Every EMI due in this time.',
+                ExpectedShow.paid => 'EMIs paid in full (nothing left).',
+                ExpectedShow.unpaid =>
+                  'EMIs with money still left, part-paid included.',
+              },
+              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
           ],
           if (_dealerFilter) ...[

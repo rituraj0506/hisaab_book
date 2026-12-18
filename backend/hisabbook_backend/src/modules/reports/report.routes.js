@@ -6,15 +6,36 @@ const asyncHandler = require('../../utils/asyncHandler');
 const ApiResponse = require('../../utils/ApiResponse');
 const { PERIOD, getKamai } = require('./kamai.service');
 const { BUCKET_KEYS, getPar } = require('./par.service');
-const { TYPE, AS_OF_TODAY, getStatement } = require('./statement.service');
+const { TYPE, AS_OF_TODAY, SHOW, getStatement } = require('./statement.service');
 const { getMonthly } = require('./monthly.service');
 const { isValidDate, daysBetween } = require('../loans/engine');
 const { assignedToQuery } = require('../loans/loan.dealer');
 
-const kamaiQuery = z.object({
-  period: z.enum(Object.values(PERIOD), { error: 'Choose month or year' }).default(PERIOD.MONTH),
-  year: z.coerce.number().int().min(2000, 'Year is too old').max(2100, 'Year is too far').optional(),
-});
+const MAX_RANGE_DAYS = 366;
+const day = (label) => z.string().refine(isValidDate, `${label}: use a real date, YYYY-MM-DD`);
+
+/** Optional from + to: both or none, from first, at most a year. */
+function checkRange(q, ctx) {
+  if (!q.from && !q.to) return;
+  if (!q.from || !q.to) {
+    ctx.addIssue({ code: 'custom', path: ['from'], message: 'Choose the from and to dates' });
+    return;
+  }
+  if (q.from > q.to) ctx.addIssue({ code: 'custom', path: ['to'], message: 'To must be on or after From' });
+  else if (daysBetween(q.from, q.to) > MAX_RANGE_DAYS) {
+    ctx.addIssue({ code: 'custom', path: ['to'], message: 'Choose at most one year' });
+  }
+}
+
+const kamaiQuery = z
+  .object({
+    period: z.enum(Object.values(PERIOD), { error: 'Choose month or year' }).default(PERIOD.MONTH),
+    year: z.coerce.number().int().min(2000, 'Year is too old').max(2100, 'Year is too far').optional(),
+    // Owner, 18 Dec 2026: a from–to range instead of a year (month bars inside it).
+    from: day('From').optional(),
+    to: day('To').optional(),
+  })
+  .superRefine(checkRange);
 
 const parQuery = z.object({
   bucket: z.enum(BUCKET_KEYS, { error: 'Unknown bucket' }).optional(),
@@ -32,9 +53,6 @@ const monthlyQuery = z.object({
     .optional(),
 });
 
-const MAX_RANGE_DAYS = 366;
-const day = (label) => z.string().refine(isValidDate, `${label}: use a real date, YYYY-MM-DD`);
-
 const statementQuery = z
   .object({
     type: z.enum(Object.values(TYPE), { error: 'Choose expected, collection, lent, overdue, interest or penalty' }),
@@ -44,17 +62,16 @@ const statementQuery = z
     scope: z.enum(['open', 'all'], { error: 'Choose open or all' }).default('open'),
     // "self" = the lender's own loans, or a dealer name.
     assignedTo: assignedToQuery.optional(),
+    // Expected repayments (owner, 18 Dec 2026): all, paid (nothing left) or unpaid (something left).
+    show: z.enum(Object.values(SHOW), { error: 'Choose all, paid or unpaid' }).default(SHOW.ALL),
   })
   .superRefine((q, ctx) => {
-    if (AS_OF_TODAY.has(q.type)) return; // as of today, no dates
-    if (!q.from || !q.to) {
+    // Overdue / interest / penalty: dates optional (none = all time); both or none.
+    if (!AS_OF_TODAY.has(q.type) && !q.from && !q.to) {
       ctx.addIssue({ code: 'custom', path: ['from'], message: 'Choose the from and to dates' });
       return;
     }
-    if (q.from > q.to) ctx.addIssue({ code: 'custom', path: ['to'], message: 'To must be on or after From' });
-    else if (daysBetween(q.from, q.to) > MAX_RANGE_DAYS) {
-      ctx.addIssue({ code: 'custom', path: ['to'], message: 'Choose at most one year' });
-    }
+    checkRange(q, ctx);
   });
 
 const router = express.Router();

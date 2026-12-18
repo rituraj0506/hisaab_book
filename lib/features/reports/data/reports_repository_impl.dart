@@ -29,12 +29,20 @@ class ReportsRepositoryImpl implements ReportsRepository {
   }
 
   @override
-  Future<KamaiReport> kamai({required KamaiPeriod period, int? year}) async {
+  Future<KamaiReport> kamai({
+    required KamaiPeriod period,
+    int? year,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final range = from != null && to != null;
     final body = await _client.get<Map<String, dynamic>>(
       ApiEndPoint.reportKamai,
       query: {
         'period': period.name,
-        if (year != null && period == KamaiPeriod.month) 'year': year,
+        if (!range && year != null && period == KamaiPeriod.month) 'year': year,
+        if (range) 'from': LoanDraft.ymd(from),
+        if (range) 'to': LoanDraft.ymd(to),
       },
     );
     final data = body['data'] as Map<String, dynamic>? ?? const {};
@@ -78,15 +86,22 @@ class ReportsRepositoryImpl implements ReportsRepository {
     DateTime? to,
     bool allLoans = false,
     String? assignedTo,
+    ExpectedShow show = ExpectedShow.all,
   }) async {
     final body = await _client.get<Map<String, dynamic>>(
       ApiEndPoint.reportStatement,
       query: {
         'type': type.api,
-        if (type.needsRange && from != null) 'from': LoanDraft.ymd(from),
-        if (type.needsRange && to != null) 'to': LoanDraft.ymd(to),
+        if ((type.needsRange || type.timeOptional) &&
+            from != null &&
+            to != null) ...{
+          'from': LoanDraft.ymd(from),
+          'to': LoanDraft.ymd(to),
+        },
         if (type.hasScope) 'scope': allLoans ? 'all' : 'open',
         'assignedTo': ?assignedTo,
+        if (type == ReportType.expected && show != ExpectedShow.all)
+          'show': show.name,
       },
     );
     final data = body['data'] as Map<String, dynamic>? ?? const {};

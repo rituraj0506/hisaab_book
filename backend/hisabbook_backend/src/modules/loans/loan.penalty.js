@@ -4,7 +4,7 @@
  * screen, a payment and an undo always see the same numbers.
  */
 const { INTEREST_TYPE } = require('../../constants/loan_status');
-const { kishtAutoPenaltyPaise, byajLateMonths } = require('./engine');
+const { kishtAutoPenaltyPaise, byajLateMonths, byajLateDueDates } = require('./engine');
 
 const ymd = (d) => (d ? new Date(d).toISOString().slice(0, 10) : null);
 
@@ -90,4 +90,33 @@ function byajPenalty(loan, asOf) {
   };
 }
 
-module.exports = { effectiveKishte, kishtPenaltyLeftPaise, kishtPenaltyWaivedPaise, toStoredKishte, byajTerms, byajPenalty };
+/**
+ * Byaj loan penalty of the late months due `from` … `to` (reports by date, owner 18 Dec 2026).
+ * Penalty paid and waived are kept as one sum on the loan, so they are counted against the
+ * oldest late month first (paid, then waived). Penalty added by hand has no month: it shows
+ * only in the all-time report. Closed loans: none (as in byajPenalty's report use).
+ */
+function byajPenaltyInRange(loan, asOf, from, to) {
+  const rule = loan.penaltyPaise ?? 0;
+  const none = { totalPaise: 0, paidPaise: 0, waivedPaise: 0, leftPaise: 0 };
+  if (!rule) return none;
+  const paidLog = (loan.interestPaidLog ?? []).map((p) => ({ on: ymd(p.on), totalPaise: p.totalPaise }));
+  const late = byajLateDueDates(byajTerms(loan), paidLog, loan.penaltyGraceDays ?? 0, asOf);
+  let paidPool = loan.byajPenaltyPaidPaise ?? 0;
+  let waivedPool = loan.byajPenaltyWaivedPaise ?? 0;
+  const t = { ...none };
+  for (const d of late) {
+    const paid = Math.min(rule, paidPool);
+    paidPool -= paid;
+    const waived = Math.min(rule - paid, waivedPool);
+    waivedPool -= waived;
+    if (d < from || d > to) continue;
+    t.totalPaise += rule;
+    t.paidPaise += paid;
+    t.waivedPaise += waived;
+    t.leftPaise += rule - paid - waived;
+  }
+  return t;
+}
+
+module.exports = { byajPenaltyInRange, effectiveKishte, kishtPenaltyLeftPaise, kishtPenaltyWaivedPaise, toStoredKishte, byajTerms, byajPenalty };

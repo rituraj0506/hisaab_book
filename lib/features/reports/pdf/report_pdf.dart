@@ -26,9 +26,13 @@ String reportFileName(
 }) =>
     'akfinance_${type == ReportType.kamai ? 'profit' : type.api}_${day.year}-${_two(day.month)}-${_two(day.day)}.$extension';
 
-/// "akfinance_risk_31-60_2027-01-31.pdf": one risk bucket's late loans.
-String riskBucketFileName(String bucketKey, DateTime day) =>
-    'akfinance_risk_${bucketKey.replaceAll('+', 'plus')}_${day.year}-${_two(day.month)}-${_two(day.day)}.pdf';
+/// "akfinance_risk_31-60_2027-01-31.pdf" (or .xlsx): one risk bucket's late loans.
+String riskBucketFileName(
+  String bucketKey,
+  DateTime day, {
+  String extension = 'pdf',
+}) =>
+    'akfinance_risk_${bucketKey.replaceAll('+', 'plus')}_${day.year}-${_two(day.month)}-${_two(day.day)}.$extension';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 

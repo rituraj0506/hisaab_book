@@ -81,6 +81,8 @@ class KamaiReport extends Equatable {
     required this.lastYear,
     required this.bars,
     required this.total,
+    this.from,
+    this.to,
   });
 
   factory KamaiReport.fromJson(Map<String, dynamic> j) {
@@ -92,6 +94,8 @@ class KamaiReport extends Equatable {
       year: (j['year'] as num?)?.toInt(),
       firstYear: (years['first'] as num?)?.toInt() ?? now,
       lastYear: (years['last'] as num?)?.toInt() ?? now,
+      from: _date(j['from']),
+      to: _date(j['to']),
       bars: [
         for (final b in (j['bars'] as List? ?? const []))
           KamaiBar.fromJson(b as Map<String, dynamic>),
@@ -115,6 +119,10 @@ class KamaiReport extends Equatable {
   final int? year;
   final int firstYear;
   final int lastYear;
+
+  /// A from–to report (owner, 18 Dec 2026): month bars inside these dates.
+  final DateTime? from;
+  final DateTime? to;
   final List<KamaiBar> bars;
 
   /// All bars added up (interest, charges, penalty, total).

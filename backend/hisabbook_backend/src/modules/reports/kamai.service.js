@@ -21,6 +21,8 @@ const { byajOwedPaise, formatDate } = require('../loans/loan.service');
 const { LOAN_KIND, byajDueDates, byajAccruedPaise } = require('../loans/engine');
 
 const PERIOD = Object.freeze({ MONTH: 'month', YEAR: 'year' });
+/** Answer's period when from / to were given (owner, 18 Dec 2026): one bar per month in it. */
+const RANGE = 'range';
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const toRupees = (paise) => paise / 100;
@@ -143,10 +145,11 @@ async function firstYear(ownerId, thisYear) {
  * GET /reports/kamai?period=month&year=2027 → 12 month bars of that year.
  * GET /reports/kamai?period=year → one bar per year, first loan year to this year.
  */
-async function getKamai(ownerId, { period, year }) {
+async function getKamai(ownerId, { period, year, from: rangeFrom, to: rangeTo }) {
   const today = todayInIndia();
   const thisYear = Number(today.slice(0, 4));
   const startYear = await firstYear(ownerId, thisYear);
+  if (rangeFrom && rangeTo) return kamaiInRange(ownerId, today, rangeFrom, rangeTo, { first: startYear, last: thisYear });
   const fromYear = period === PERIOD.MONTH ? (year ?? thisYear) : startYear;
   const toYear = period === PERIOD.MONTH ? (year ?? thisYear) : thisYear;
   const from = `${fromYear}-01-01`;
@@ -183,6 +186,42 @@ async function getKamai(ownerId, { period, year }) {
     period,
     year: period === PERIOD.MONTH ? fromYear : null,
     years: { first: startYear, last: thisYear },
+    bars,
+    total: { interest: sum('interest'), charges: sum('charges'), penalty: sum('penalty'), total: sum('total') },
+  };
+}
+
+/**
+ * GET /reports/kamai?from=&to= (owner, 18 Dec 2026): one bar per month from … to; the first and
+ * last bars are cut to the dates. "Expected" only on this month's bar when it is the whole month.
+ */
+async function kamaiInRange(ownerId, today, from, to, years) {
+  const [payments, payouts] = await Promise.all([
+    paymentKamaiByMonth(ownerId, from, to),
+    payoutKamaiByMonth(ownerId, from, to),
+  ]);
+  const thisMonth = today.slice(0, 7);
+  const bars = [];
+  for (let ym = from.slice(0, 7); ym <= to.slice(0, 7);) {
+    const start = `${ym}-01`;
+    const end = lastDayOfMonth(ym);
+    const barFrom = from > start ? from : start;
+    const barTo = to < end ? to : end;
+    const whole = barFrom === start && barTo === end;
+    const extra = whole && ym === thisMonth ? await unpaidDueInMonth(ownerId, ym) : null;
+    const parts = add(add(emptyParts(), payments.get(ym)), payouts.get(ym));
+    bars.push(bar(ym, MONTH_NAMES[Number(ym.slice(5)) - 1], barFrom, barTo, parts, { today, expectedExtraPaise: extra }));
+    const [y, m] = ym.split('-').map(Number);
+    ym = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  }
+  const sum = (field) => Math.round(bars.reduce((t, b) => t + b[field] * 100, 0)) / 100;
+  return {
+    asOf: today,
+    period: RANGE,
+    year: null,
+    from,
+    to,
+    years,
     bars,
     total: { interest: sum('interest'), charges: sum('charges'), penalty: sum('penalty'), total: sum('total') },
   };

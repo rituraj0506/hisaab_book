@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -13,6 +15,7 @@ import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../data/models/par_models.dart';
 import '../../data/models/statement_models.dart';
 import '../../domain/reports_repository.dart';
+import '../../export/xlsx_writer.dart';
 import '../../pdf/report_pdf.dart';
 import 'report_pdf_page.dart';
 import '../cubits/par_cubit.dart';
@@ -44,12 +47,13 @@ class _ParViewState extends State<ParView> {
     super.dispose();
   }
 
-  /// Buckets whose PDF is being made (the icon shows a spinner).
+  /// Buckets whose file is being made (the icons show a spinner).
   final _making = <String>{};
 
-  /// One "Late by days" bucket as its own PDF (owner, 16 Dec 2026): only the
-  /// late loans of that bucket, with address, for and assigned to.
-  Future<void> _download(ParBucket bucket) async {
+  /// One "Late by days" bucket as its own PDF (owner, 16 Dec 2026) or Excel
+  /// file (owner, 18 Dec 2026): only the late loans of that bucket, with
+  /// address, for and assigned to.
+  Future<void> _download(ParBucket bucket, ReportFormat format) async {
     if (_making.contains(bucket.key)) return;
     final repo = context.read<ReportsRepository>();
     final messenger = ScaffoldMessenger.of(context);
@@ -65,26 +69,32 @@ class _ParViewState extends State<ParView> {
     setState(() => _making.add(bucket.key));
     try {
       final par = await repo.par(bucket: bucket.key);
-      final fonts = widget.fonts != null
-          ? await widget.fonts!()
-          : await loadReportFonts();
       final now = DateTime.now();
-      final bytes = await buildReportPdf(
-        ReportPdfInput(
-          type: ReportType.par,
-          lender: lender,
-          lenderMobile: mobile,
-          generatedAt: now,
-          par: par,
-          parBucket: (key: bucket.key, label: bucket.label),
-        ),
-        regular: fonts.regular,
-        bold: fonts.bold,
+      final input = ReportPdfInput(
+        type: ReportType.par,
+        lender: lender,
+        lenderMobile: mobile,
+        generatedAt: now,
+        par: par,
+        parBucket: (key: bucket.key, label: bucket.label),
       );
+      final Uint8List bytes;
+      if (format == ReportFormat.pdf) {
+        final fonts = widget.fonts != null
+            ? await widget.fonts!()
+            : await loadReportFonts();
+        bytes = await buildReportPdf(
+          input,
+          regular: fonts.regular,
+          bold: fonts.bold,
+        );
+      } else {
+        bytes = buildReportXlsx(input);
+      }
       await widget.share(
         bytes,
-        riskBucketFileName(bucket.key, now),
-        ReportFormat.pdf,
+        riskBucketFileName(bucket.key, now, extension: format.extension),
+        format,
       );
     } catch (e) {
       messenger
@@ -94,7 +104,7 @@ class _ParViewState extends State<ParView> {
             content: Text(
               e is ApiException
                   ? e.message
-                  : 'Could not make the PDF. Check your internet and try again.',
+                  : 'Could not make the ${format.label} file. Check your internet and try again.',
             ),
           ),
         );
@@ -329,7 +339,7 @@ class _Buckets extends StatelessWidget {
   final String? selected;
   final ValueChanged<String> onTap;
   final Set<String> making;
-  final ValueChanged<ParBucket> onDownload;
+  final void Function(ParBucket bucket, ReportFormat format) onDownload;
 
   @override
   Widget build(BuildContext context) {
@@ -351,7 +361,7 @@ class _Buckets extends StatelessWidget {
               making: making.contains(b.key),
               // Late buckets with loans only: "Not late" and empty ones have no file.
               onDownload: b.key != 'current' && b.count > 0
-                  ? () => onDownload(b)
+                  ? (format) => onDownload(b, format)
                   : null,
             ),
           ],
@@ -376,7 +386,7 @@ class _BucketRow extends StatelessWidget {
   final bool making;
 
   /// Null: no download for this bucket.
-  final VoidCallback? onDownload;
+  final ValueChanged<ReportFormat>? onDownload;
 
   @override
   Widget build(BuildContext context) {
@@ -413,27 +423,32 @@ class _BucketRow extends StatelessWidget {
                     ),
                   ),
                   if (onDownload != null)
-                    SizedBox(
-                      width: 36,
-                      height: 28,
-                      child: making
-                          ? const Center(
-                              child: SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              ),
-                            )
-                          : IconButton(
-                              key: ValueKey('par-download-${bucket.key}'),
-                              tooltip: 'Download PDF',
-                              padding: EdgeInsets.zero,
-                              iconSize: 20,
-                              color: AppColors.primary,
-                              icon: const Icon(Icons.download_rounded),
-                              onPressed: onDownload,
-                            ),
-                    ),
+                    if (making)
+                      const SizedBox(
+                        width: 72,
+                        height: 28,
+                        child: Center(
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      )
+                    else ...[
+                      _FileIcon(
+                        key: ValueKey('par-download-${bucket.key}'),
+                        tooltip: 'Download PDF',
+                        icon: Icons.picture_as_pdf_rounded,
+                        onPressed: () => onDownload!(ReportFormat.pdf),
+                      ),
+                      _FileIcon(
+                        key: ValueKey('par-excel-${bucket.key}'),
+                        tooltip: 'Download Excel',
+                        icon: Icons.table_chart_rounded,
+                        onPressed: () => onDownload!(ReportFormat.excel),
+                      ),
+                    ],
                 ],
               ),
               const SizedBox(height: 6),
@@ -566,4 +581,32 @@ class _ParLoanCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A small file icon next to a late bucket (PDF or Excel).
+class _FileIcon extends StatelessWidget {
+  const _FileIcon({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 36,
+    height: 28,
+    child: IconButton(
+      tooltip: tooltip,
+      padding: EdgeInsets.zero,
+      iconSize: 20,
+      color: AppColors.primary,
+      icon: Icon(icon),
+      onPressed: onPressed,
+    ),
+  );
 }
