@@ -14,6 +14,7 @@ import '../../../payments/domain/payments_repository.dart';
 import '../../../payments/presentation/widgets/loan_history.dart';
 import '../../../payments/presentation/widgets/penalty_dialog.dart';
 import '../../data/models/loan_draft.dart';
+import 'create_loan_page.dart';
 import '../../data/models/loan_preview.dart';
 import '../cubits/loan_details_cubit.dart';
 import '../widgets/kisht_sheet.dart';
@@ -201,6 +202,14 @@ class _Header extends StatelessWidget {
     );
   }
 
+  /// Correct a mistake (owner, 18 Dec 2026): the Give loan form, filled in.
+  /// The server refuses once any payment or penalty change is on the loan.
+  Future<void> _correct(BuildContext context, LoanPreview loan) async {
+    final cubit = context.read<LoanDetailsCubit>();
+    final corrected = await CreateLoanPage.correct(context, loan);
+    if (corrected != null) cubit.replaced(corrected);
+  }
+
   Future<void> _cancel(BuildContext context, LoanPreview loan) async {
     final cubit = context.read<LoanDetailsCubit>();
     final messenger = ScaffoldMessenger.of(context);
@@ -282,6 +291,7 @@ class _Header extends StatelessWidget {
                   onSelected: (v) => switch (v) {
                     'statement' => StatementSheet.forLoan(context, l.id!),
                     'settle' => _settle(context, l),
+                    'correct' => _correct(context, l),
                     _ => _cancel(context, l),
                   },
                   itemBuilder: (_) => [
@@ -297,6 +307,23 @@ class _Header extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
+                    // Nothing paid yet: the loan can still be corrected.
+                    if (l.status == LoanStatus.active &&
+                        l.kind != LoanKind.byaj &&
+                        l.paidCount == 0 &&
+                        l.paidTotal == 0)
+                      const PopupMenuItem(
+                        value: 'correct',
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.edit_note_rounded,
+                            color: AppColors.primary,
+                          ),
+                          title: Text('Correct loan'),
+                          subtitle: Text('Fix a mistake, before any payment'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
                     if (l.status == LoanStatus.active) ...const [
                       PopupMenuItem(
                         value: 'settle',

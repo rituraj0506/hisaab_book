@@ -45,6 +45,29 @@ class CreateLoanPage extends StatefulWidget {
     return saved;
   }
 
+  /// Opens the form filled from [loan] to correct it (only before any
+  /// payment). Returns the corrected loan, or null if closed without saving.
+  static Future<LoanPreview?> correct(
+    BuildContext context,
+    LoanPreview loan,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = await Navigator.of(
+      context,
+    ).pushNamed(AppRoutes.createLoan, arguments: loan) as LoanPreview?;
+    if (saved != null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.success,
+            content: Text('${saved.loanNumber ?? 'Loan'} corrected'),
+          ),
+        );
+    }
+    return saved;
+  }
+
   @override
   State<CreateLoanPage> createState() => _CreateLoanPageState();
 }
@@ -62,6 +85,7 @@ class _CreateLoanPageState extends State<CreateLoanPage> {
     _cubit = context.read<CreateLoanCubit>();
     final d = _cubit.state.draft;
     _c.loanNumber.text = d.loanNumber;
+    if (_cubit.correcting != null) _fillFrom(d);
 
     _c.amount.addListener(
       () => _cubit.update(
@@ -120,6 +144,34 @@ class _CreateLoanPageState extends State<CreateLoanPage> {
         (x) => x.copyWith(graceDays: int.tryParse(_c.grace.text) ?? 0),
       ),
     );
+  }
+
+  /// Correcting a loan: put its saved values in the boxes (before the
+  /// listeners, so nothing is sent twice).
+  void _fillFrom(LoanDraft d) {
+    String n(num? v) => plainNumber(v);
+    _c.amount.text = n(d.principal);
+    _c.note.text = d.note;
+    _c.dealerName.text = d.dealerName;
+    _c.purposeOther.text = d.purposeOther;
+    _c.vehicleNumber.text = d.vehicleNumber;
+    _c.chassisNumber.text = d.chassisNumber;
+    _c.assetDetails.text = d.assetDetails;
+    _c.rate.text = n(d.ratePercent);
+    _c.interestAmount.text = n(d.interestAmount);
+    _c.count.text = d.count?.toString() ?? '';
+    _c.penalty.text = d.penaltyAmount > 0 ? n(d.penaltyAmount) : '';
+    final principal = d.principal ?? 0;
+    _c.penaltyPercent.text = principal > 0 && d.penaltyAmount > 0
+        ? n(double.parse((d.penaltyAmount * 100 / principal).toStringAsFixed(2)))
+        : '';
+    _c.grace.text = d.graceDays > 0 ? '${d.graceDays}' : '';
+    for (final c in d.charges) {
+      _c.addCharge(c.name);
+      _c.chargeValues.last.text = n(c.isPercent ? c.percent : c.amount);
+      _c.chargeNames.last.addListener(_syncCharges);
+      _c.chargeValues.last.addListener(_syncCharges);
+    }
   }
 
   @override
@@ -186,6 +238,7 @@ class _CreateLoanPageState extends State<CreateLoanPage> {
   }
 
   Future<void> _pickBorrower() async {
+    if (_cubit.correcting != null) return; // a loan's borrower never changes
     final b = await BorrowerPickerSheet.show(context);
     if (b != null) _cubit.selectBorrower(b);
   }
@@ -340,7 +393,11 @@ class _Header extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      review ? 'Review loan' : 'Give loan',
+                      context.read<CreateLoanCubit>().correcting != null
+                          ? 'Correct ${context.read<CreateLoanCubit>().correcting!.loanNumber ?? 'loan'}'
+                          : review
+                          ? 'Review loan'
+                          : 'Give loan',
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
@@ -486,7 +543,8 @@ class _BottomBar extends StatelessWidget {
     final error = state.stepError ?? state.saveError;
     final label = switch (state.step) {
       CreateLoanStep.repayment => 'Review loan',
-      CreateLoanStep.review => 'Save loan',
+      CreateLoanStep.review =>
+        cubit.correcting != null ? 'Save correction' : 'Save loan',
       _ => 'Next',
     };
 

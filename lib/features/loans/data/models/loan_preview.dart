@@ -191,6 +191,9 @@ class LoanPreview extends Equatable {
     this.closesInDays = 0,
     this.interestTotal = 0,
     this.upfrontInterest = 0,
+    this.upfrontInterestOn = false,
+    this.weekdays = const [],
+    this.chargesCollection,
     this.installmentsTotal = 0,
     this.monthlyInterest = 0,
     this.nextByajDueOn,
@@ -286,6 +289,12 @@ class LoanPreview extends Equatable {
       closesInDays: (closesIn?['days'] as num?)?.toInt() ?? 0,
       interestTotal: _num(j['interestTotal']),
       upfrontInterest: _num(j['upfrontInterestAmount']),
+      upfrontInterestOn: j['upfrontInterest'] == true,
+      weekdays: [
+        for (final d in (j['weekdays'] as List? ?? const []))
+          (d as num).toInt(),
+      ],
+      chargesCollection: j['chargesCollection'] as String?,
       installmentsTotal: _num(j['installmentsTotal']),
       monthlyInterest: _num(j['monthlyInterest']),
       nextByajDueOn: _date(j['nextByajDueOn']),
@@ -390,6 +399,15 @@ class LoanPreview extends Equatable {
   final int closesInDays;
   final double interestTotal;
   final double upfrontInterest;
+
+  /// Interest taken at payout (the choice; [upfrontInterest] is the amount).
+  final bool upfrontInterestOn;
+
+  /// Daily EMIs: collection days, 0 = Sunday … 6 = Saturday.
+  final List<int> weekdays;
+
+  /// "deduct" or "separate".
+  final String? chargesCollection;
   final double installmentsTotal;
 
   /// Byaj loans only.
@@ -581,6 +599,9 @@ class LoanPreview extends Equatable {
     closesInDays,
     interestTotal,
     upfrontInterest,
+    upfrontInterestOn,
+    weekdays,
+    chargesCollection,
     installmentsTotal,
     monthlyInterest,
     nextByajDueOn,

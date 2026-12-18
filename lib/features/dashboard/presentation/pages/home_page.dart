@@ -20,25 +20,74 @@ import 'dashboard_page.dart';
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
+  /// Back in the app after this long (or on another day): the open tab loads
+  /// fresh numbers by itself (owner, 18 Dec 2026). A quick look at another
+  /// app (a call) loads nothing.
+  static const staleAfter = Duration(minutes: 5);
+
+  /// The time now; tests set their own.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
   int _index = 0;
+  late final AppLifecycleListener _lifecycle;
+
+  /// When the app went to the background; null while it is in front.
+  DateTime? _leftAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onHide: _left, onShow: _back);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _left() => _leftAt ??= HomePage.clock();
+
+  /// Back from the background: fresh numbers for the open tab if it was away
+  /// long enough or the day changed ("today", late EMIs). The old numbers stay
+  /// on screen while the new ones load.
+  void _back() {
+    final left = _leftAt;
+    _leftAt = null;
+    if (left == null || !mounted) return;
+    final now = HomePage.clock();
+    final newDay =
+        now.year != left.year || now.month != left.month || now.day != left.day;
+    if (newDay || now.difference(left) >= HomePage.staleAfter) _refresh(_index);
+  }
+
+  /// Loads tab [i] again.
+  void _refresh(int i) {
+    switch (i) {
+      // Home: numbers change on other tabs (payments, new loans).
+      case 0:
+        context.read<DashboardCubit>().load();
+      // Borrowers: loans and payments made elsewhere change their numbers.
+      case 1:
+        context.read<BorrowersCubit>().refresh();
+      // Loans: same — payments elsewhere, kishte turning late (BUG-11).
+      case 2:
+        context.read<LoansListCubit>().refresh();
+      case 3:
+        context.read<ReportsCubit>().load();
+        final par = context.read<ParCubit>();
+        if (par.state.report != null) par.load(); // only once it has been opened
+    }
+  }
 
   void _select(int i) {
-    // Back on Home: numbers may have changed on another tab (payments, new loans).
-    if (i == 0 && _index != 0) context.read<DashboardCubit>().load();
-    // Borrowers: loans and payments made elsewhere change their numbers.
-    if (i == 1 && _index != 1) context.read<BorrowersCubit>().refresh();
-    // Loans: same — payments elsewhere, kishte turning late (BUG-11).
-    if (i == 2 && _index != 2) context.read<LoansListCubit>().refresh();
-    if (i == 3 && _index != 3) {
-      context.read<ReportsCubit>().load();
-      final par = context.read<ParCubit>();
-      if (par.state.report != null) par.load(); // only once it has been opened
-    }
+    if (i != _index) _refresh(i);
     setState(() => _index = i);
   }
 

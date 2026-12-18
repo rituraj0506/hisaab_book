@@ -1,5 +1,6 @@
 const ApiError = require('../../utils/ApiError');
 const ApiResponse = require('../../utils/ApiResponse');
+const { correctLoan } = require('./loan.correct');
 const loanService = require('./loan.service');
 const { idempotencyKey } = require('./loan.validation');
 
@@ -59,4 +60,9 @@ async function dealers(req, res) {
   return ApiResponse.ok(res, { dealers: list });
 }
 
-module.exports = { preview, nextNumber, create, list, counts, getOne, updateAsset, dealers };
+async function correct(req, res) {
+  const { loan, warnings } = await correctLoan(req.user.id, req.valid.params.loanId, req.valid.body);
+  return ApiResponse.ok(res, { loan, warnings }, 'Loan corrected');
+}
+
+module.exports = { preview, nextNumber, create, list, counts, getOne, updateAsset, dealers, correct };

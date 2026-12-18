@@ -94,6 +94,19 @@ class FakeLoansRepository implements LoansRepository {
     return LoanPreview.fromJson(loanAJson(id: 'l1', loanNumber: 'Loan-1'));
   }
 
+  /// Corrections sent (loan id, form); [afterCorrect] is what the server sends back.
+  final corrections = <(String, LoanDraft)>[];
+  LoanPreview Function(String id, LoanDraft draft)? afterCorrect;
+  Object? failCorrectWith;
+
+  @override
+  Future<LoanPreview> correctLoan(String loanId, LoanDraft draft) async {
+    corrections.add((loanId, draft));
+    if (failCorrectWith != null) throw failCorrectWith!;
+    return afterCorrect?.call(loanId, draft) ??
+        LoanPreview.fromJson(loanAJson(id: loanId, loanNumber: draft.loanNumber));
+  }
+
   @override
   Future<String> nextLoanNumber() async => 'Loan-1';
 

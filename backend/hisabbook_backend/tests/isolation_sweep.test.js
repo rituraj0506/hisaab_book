@@ -44,6 +44,7 @@ const ROUTES = [
   ['GET', '/loans'],
   ['GET', '/loans/:loanId'],
   ['PATCH', '/loans/:loanId/asset', () => ({ vehicleNumber: 'HR26XY0001' })],
+  ['PUT', '/loans/:loanId', (a) => ({ ...emi(a.borrowerId), principal: 99999 })],
   ['POST', '/loans/:loanId/payments/preview', () => ({ amount: 100 })],
   ['POST', '/loans/:loanId/payments', () => ({ amount: 100, mode: 'cash' })],
   ['POST', '/loans/:loanId/payments/:paymentId/undo', () => ({ reason: 'Not mine' })],

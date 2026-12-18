@@ -10,7 +10,9 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js"
   },
   "jest": {
     "testEnvironment": "node",

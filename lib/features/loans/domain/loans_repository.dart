@@ -47,6 +47,10 @@ abstract class LoansRepository {
     required String idempotencyKey,
   });
 
+  /// Corrects a saved loan that no money has touched yet (PUT /loans/:id):
+  /// the whole form again. Returns the corrected loan with its history.
+  Future<LoanPreview> correctLoan(String loanId, LoanDraft draft);
+
   /// "Loan-13": the number the next loan will get unless the lender types one.
   Future<String> nextLoanNumber();
 }

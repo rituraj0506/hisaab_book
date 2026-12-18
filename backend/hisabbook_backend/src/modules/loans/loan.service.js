@@ -871,6 +871,7 @@ module.exports = {
   // use cases
   previewLoan,
   listDealers,
+  assertLoanTypeOffered,
   nextLoanNumber,
   createLoan,
   getLoan,

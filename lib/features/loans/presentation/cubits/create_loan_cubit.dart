@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/dio_client.dart';
 import '../../../borrowers/data/models/borrower_model.dart';
+import '../../data/models/loan_correction.dart';
 import '../../data/models/loan_draft.dart';
 import '../../data/models/loan_preview.dart';
 import '../../domain/loans_repository.dart';
@@ -21,16 +22,31 @@ class CreateLoanCubit extends Cubit<CreateLoanState> {
     DateTime? today,
     this.debounce = const Duration(milliseconds: 350),
     String Function()? newIdempotencyKey,
+    this.correcting,
   }) : _idempotencyKey = (newIdempotencyKey ?? _randomKey)(),
        super(
          CreateLoanState(
-           borrower: borrower,
-           draft: LoanDraft(
-             borrowerId: borrower?.id,
-             givenOn: _dateOnly(today ?? DateTime.now()),
-           ),
+           borrower:
+               borrower ??
+               (correcting == null
+                   ? null
+                   : BorrowerModel(
+                       id: correcting.borrowerId ?? '',
+                       name: correcting.borrowerName ?? 'Borrower',
+                       mobile: correcting.borrowerMobile ?? '',
+                     )),
+           draft: correcting != null
+               ? draftFromLoan(correcting)
+               : LoanDraft(
+                   borrowerId: borrower?.id,
+                   givenOn: _dateOnly(today ?? DateTime.now()),
+                 ),
          ),
        );
+
+  /// The saved loan being corrected (owner, 18 Dec 2026), or null for a new
+  /// loan. Its borrower cannot change; saving corrects it in place.
+  final LoanPreview? correcting;
 
   final LoansRepository _repository;
   final Duration debounce;
@@ -51,6 +67,10 @@ class CreateLoanCubit extends Cubit<CreateLoanState> {
 
   /// Fills the suggested loan number ("Loan-13") unless one was typed.
   Future<void> init() async {
+    if (correcting != null) {
+      _schedulePreview(now: true); // the loan's own number stays
+      return;
+    }
     try {
       final number = await _repository.nextLoanNumber();
       if (isClosed || state.draft.loanNumber.isNotEmpty) return;
@@ -61,6 +81,7 @@ class CreateLoanCubit extends Cubit<CreateLoanState> {
   }
 
   void selectBorrower(BorrowerModel b) {
+    if (correcting != null) return; // a loan's borrower never changes
     emit(
       state.copyWith(
         borrower: b,
@@ -219,10 +240,12 @@ class CreateLoanCubit extends Cubit<CreateLoanState> {
     if (!state.canSave) return;
     emit(state.copyWith(saveStatus: SaveStatus.saving, saveError: null));
     try {
-      final saved = await _repository.createLoan(
-        state.draft,
-        idempotencyKey: _idempotencyKey,
-      );
+      final saved = correcting != null
+          ? await _repository.correctLoan(correcting!.id!, state.draft)
+          : await _repository.createLoan(
+              state.draft,
+              idempotencyKey: _idempotencyKey,
+            );
       if (isClosed) return;
       emit(state.copyWith(saveStatus: SaveStatus.saved, saved: saved));
     } on ApiException catch (e) {

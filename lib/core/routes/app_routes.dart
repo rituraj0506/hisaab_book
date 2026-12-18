@@ -105,7 +105,9 @@ class AppRoutes {
       createLoan => BlocProvider(
         create: (c) => CreateLoanCubit(
           c.read<LoansRepository>(),
-          borrower: args as BorrowerModel?,
+          // A saved loan = correct it (owner, 18 Dec 2026); else a new loan.
+          borrower: args is BorrowerModel ? args : null,
+          correcting: args is LoanPreview ? args : null,
         )..init(),
         child: const CreateLoanPage(),
       ),

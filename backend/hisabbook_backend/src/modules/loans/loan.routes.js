@@ -16,7 +16,7 @@ const router = express.Router();
 
 router.use(asyncHandler(requireAuth));
 
-// No edit or delete of a loan's money on purpose: a saved loan's amounts never change (P8).
+// No edit or delete of a loan's money once money has touched it: amounts never change (P8).
 // Only what the loan is for and its vehicle / asset numbers can be changed (loan.asset.js).
 router.post('/preview', validate({ body: previewLoanSchema }), asyncHandler(controller.preview));
 router.get('/next-number', asyncHandler(controller.nextNumber));
@@ -29,6 +29,14 @@ router.get(
   '/:loanId',
   validate({ params: loanIdParams, query: loanDetailsQuery }),
   asyncHandler(controller.getOne),
+);
+
+// Correct a loan entered with a mistake: only while nothing but the money given is on it
+// (loan.correct.js). Money that was touched never changes (P8).
+router.put(
+  '/:loanId',
+  validate({ params: loanIdParams, body: createLoanSchema }),
+  asyncHandler(controller.correct),
 );
 
 router.patch(

@@ -93,6 +93,10 @@ class LoansRepositoryImpl implements LoansRepository {
   );
 
   @override
+  Future<LoanPreview> correctLoan(String loanId, LoanDraft draft) async =>
+      _loanFrom(await _client.put(ApiEndPoint.loan(loanId), data: draft.toJson()));
+
+  @override
   Future<String> nextLoanNumber() async {
     final body = await _client.get<Map<String, dynamic>>(
       ApiEndPoint.loanNextNumber,

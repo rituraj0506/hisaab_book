@@ -416,13 +416,15 @@ describe('saved loans: read back, list, borrower totals, no edit or delete', () 
     expect(res.status).toBe(409);
   });
 
-  test('there is no way to edit or delete a saved loan (P8)', async () => {
+  // P8, 18 Dec 2026: a loan can be corrected only with a whole valid form and only while no money
+  // has touched it (tests/loan_correct.test.js). No partial edit, no delete.
+  test('no partial edit or delete of a saved loan (P8)', async () => {
     const { owner, borrower } = await setup();
     const id = (await create(owner, loanA({ borrowerId: borrower.id }))).body.data.loan.id;
     const patch = await api().patch(`/api/v1/loans/${id}`).set('Authorization', owner.auth).send({ principal: 1 });
     const put = await api().put(`/api/v1/loans/${id}`).set('Authorization', owner.auth).send({ principal: 1 });
     const del = await api().delete(`/api/v1/loans/${id}`).set('Authorization', owner.auth);
-    expect([patch.status, put.status, del.status]).toEqual([404, 404, 404]);
+    expect([patch.status, put.status, del.status]).toEqual([404, 400, 404]);
 
     const after = await api().get(`/api/v1/loans/${id}`).set('Authorization', owner.auth);
     expect(after.body.data.loan.principal).toBe(100000);

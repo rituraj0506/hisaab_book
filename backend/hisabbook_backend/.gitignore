@@ -12,3 +12,8 @@ logs/
 Thumbs.db
 .idea/
 .vscode/
+
+# Database backups hold client data: never in git (BACKUP.md)
+*.backup.json.gz
+*.backup.json.gz.part
+AKFinance_backups/
