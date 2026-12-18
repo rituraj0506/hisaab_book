@@ -75,6 +75,18 @@ class AuthRepositoryImpl implements AuthRepository {
     await _storage.clear();
   }
 
+  @override
+  Future<UserModel> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final body = await _client.post<Map<String, dynamic>>(
+      ApiEndPoint.changePassword,
+      data: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
+    return _saveSession(body);
+  }
+
   Future<UserModel> _saveSession(Map<String, dynamic> body) async {
     final data = body['data'] as Map<String, dynamic>;
     final user = UserModel.fromJson(data['user'] as Map<String, dynamic>);

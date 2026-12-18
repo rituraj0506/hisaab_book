@@ -27,4 +27,9 @@ async function me(req, res) {
   return ApiResponse.ok(res, { user });
 }
 
-module.exports = { register, login, refresh, logout, me };
+async function changePassword(req, res) {
+  const data = await authService.changePassword(req.user.id, req.valid.body);
+  return ApiResponse.ok(res, data, 'Password changed');
+}
+
+module.exports = { register, login, refresh, logout, me, changePassword };

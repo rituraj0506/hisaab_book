@@ -12,7 +12,8 @@
     "start": "node src/server.js",
     "test": "jest --runInBand",
     "backup": "node scripts/backup.js",
-    "restore": "node scripts/restore.js"
+    "restore": "node scripts/restore.js",
+    "reset-password": "node scripts/reset_password.js"
   },
   "jest": {
     "testEnvironment": "node",

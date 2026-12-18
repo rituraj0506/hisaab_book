@@ -62,6 +62,18 @@ class AuthCubit extends Cubit<AuthState> {
     emit(const AuthState(status: AuthStatus.unauthenticated));
   }
 
+  /// Throws the server's ApiException (e.g. WRONG_PASSWORD) for the sheet to show.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = await _repository.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    if (!isClosed) emit(state.copyWith(user: user));
+  }
+
   /// Called by DioClient when the server rejects the token.
   void sessionExpired() =>
       emit(const AuthState(status: AuthStatus.unauthenticated));

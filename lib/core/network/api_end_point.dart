@@ -34,6 +34,7 @@ class ApiEndPoint {
   static const String refreshToken = '/auth/refresh';
   static const String logout = '/auth/logout';
   static const String me = '/auth/me';
+  static const String changePassword = '/auth/change-password';
 
   /// Auth calls that must never trigger the automatic token refresh.
   static const Set<String> noRefreshPaths = {

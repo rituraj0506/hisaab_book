@@ -23,8 +23,19 @@ const loginSchema = z.object({
   password: z.string({ error: 'Password is required' }).min(1, 'Password is required').max(72),
 });
 
+// Change password (owner, 18 Dec 2026): the current one, and a new one with the register rules.
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string({ error: 'Current password is required' }).min(1, 'Current password is required').max(72),
+    newPassword: password,
+  })
+  .refine((v) => v.currentPassword !== v.newPassword, {
+    path: ['newPassword'],
+    message: 'New password must be different from the current one',
+  });
+
 const refreshSchema = z.object({
   refreshToken: z.string({ error: 'refreshToken is required' }).min(1, 'refreshToken is required'),
 });
 
-module.exports = { mobile, registerSchema, loginSchema, refreshSchema };
+module.exports = { mobile, registerSchema, loginSchema, refreshSchema, changePasswordSchema };

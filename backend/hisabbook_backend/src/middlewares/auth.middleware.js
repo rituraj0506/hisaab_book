@@ -31,6 +31,9 @@ async function requireAuth(req, res, next) {
   if (!user || user.status !== USER_STATUS.ACTIVE) {
     return next(ApiError.unauthorized('Account not active'));
   }
+  if ((payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+    return next(ApiError.unauthorized('Password was changed. Please log in again.'));
+  }
 
   req.user = { id: user._id.toString(), role: user.role };
   return next();

@@ -26,6 +26,7 @@ const ROUTES = [
   ['POST', '/auth/refresh', () => ({})],
   ['POST', '/auth/logout', () => ({})],
   ['GET', '/auth/me'],
+  ['POST', '/auth/change-password', () => ({ currentPassword: 'Not-their-pass1', newPassword: 'NewSecret@456' })],
   ['GET', '/users/me'],
   ['PATCH', '/users/me', () => ({ name: 'Changed Name' })],
   ['POST', '/borrowers', () => ({ name: 'New One', mobile: '9000000123' })],

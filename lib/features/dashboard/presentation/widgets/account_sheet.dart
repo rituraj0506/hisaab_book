@@ -5,15 +5,19 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/data/models/user_model.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
+import '../../../auth/presentation/widgets/change_password_sheet.dart';
 
-/// The lender's account: who is signed in, and Logout.
+/// What was tapped in the sheet.
+enum AccountAction { changePassword, logout }
+
+/// The lender's account: who is signed in, Change password and Logout.
 class AccountSheet extends StatelessWidget {
   const AccountSheet({super.key});
 
   /// Opens the sheet; "Logout" there closes it and asks to confirm here
   /// (the sheet's own context is gone by then).
   static Future<void> show(BuildContext context) async {
-    final logout = await showModalBottomSheet<bool>(
+    final action = await showModalBottomSheet<AccountAction>(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
@@ -24,7 +28,15 @@ class AccountSheet extends StatelessWidget {
         child: const AccountSheet(),
       ),
     );
-    if (logout == true && context.mounted) await confirmLogout(context);
+    if (!context.mounted) return;
+    switch (action) {
+      case AccountAction.logout:
+        await confirmLogout(context);
+      case AccountAction.changePassword:
+        await ChangePasswordSheet.show(context);
+      case null:
+        break;
+    }
   }
 
   /// Asks first, then logs out. HomePage sends the user to the login screen.
@@ -114,7 +126,14 @@ class AccountSheet extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             OutlinedButton.icon(
-              onPressed: () => Navigator.pop(context, true),
+              key: const Key('account-change-password'),
+              onPressed: () => Navigator.pop(context, AccountAction.changePassword),
+              icon: const Icon(Icons.lock_reset_rounded),
+              label: const Text('Change password'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.pop(context, AccountAction.logout),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.danger,
                 side: const BorderSide(color: Color(0xFFF3C7C7)),
