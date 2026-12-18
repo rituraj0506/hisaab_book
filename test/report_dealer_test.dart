@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hisabbook/core/network/dio_client.dart';
 import 'package:hisabbook/core/network/secure_storage.dart';
 import 'package:hisabbook/core/theme/app_theme.dart';
+import 'package:hisabbook/features/reports/data/models/kamai_models.dart';
 import 'package:hisabbook/features/reports/data/models/par_models.dart';
 import 'package:hisabbook/features/reports/data/models/statement_models.dart';
 import 'package:hisabbook/features/reports/data/reports_repository_impl.dart';
@@ -21,7 +22,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'helpers/fake_adapter.dart';
 import 'kamai_test.dart'
-    show FakeReportsRepository, parJson, sampleStatementJson;
+    show FakeReportsRepository, monthJson, parJson, sampleStatementJson;
 import 'report_excel_test.dart' show cells;
 
 import 'package:hisabbook/features/reports/export/xlsx_writer.dart';
@@ -185,6 +186,7 @@ void main() {
             ],
           },
           '/reports/par' => {'par': parJson()},
+          '/reports/kamai' => {'kamai': monthJson(2027)},
           _ => {'statement': sampleStatementJson(ReportType.lent)},
         };
         return (200, {'success': true, 'data': data});
@@ -219,6 +221,19 @@ void main() {
       await repo.par(assignedTo: 'self');
       expect(adapter.requests.last.path, '/reports/par');
       expect(adapter.requests.last.queryParameters['assignedTo'], 'self');
+      // Profit (18 Dec 2026): sent only when chosen.
+      await repo
+          .kamai(
+            period: KamaiPeriod.month,
+            from: DateTime(2027, 1, 1),
+            to: DateTime(2027, 1, 31),
+            assignedTo: 'Sharma Motors',
+          );
+      expect(adapter.requests.last.path, '/reports/kamai');
+      expect(
+        adapter.requests.last.queryParameters['assignedTo'],
+        'Sharma Motors',
+      );
     });
 
     test('dealers: the names from GET /loans/dealers', () async {
@@ -316,9 +331,25 @@ void main() {
       },
     );
 
-    testWidgets('Profit report has no dealer filter', (tester) async {
-      await pumpPage(tester, ReportType.kamai);
-      expect(find.byKey(const Key('report-assigned-to')), findsNothing);
+    testWidgets('Profit: a dealer chosen asks for that dealer (18 Dec 2026)', (
+      tester,
+    ) async {
+      final repo = await pumpPage(tester, ReportType.kamai);
+      await choose(tester, 'Sharma Motors');
+      await make(tester);
+      expect(repo.calls, isNotEmpty); // the profit report, not a statement
+      expect(repo.statementCalls, isEmpty);
+      expect(repo.assignedToAsked.last, 'Sharma Motors');
+      expect(shared, hasLength(1));
+    });
+
+    testWidgets('Profit: AK Finance asks for the own loans ("self")', (
+      tester,
+    ) async {
+      final repo = await pumpPage(tester, ReportType.kamai);
+      await choose(tester, 'AK Finance');
+      await make(tester);
+      expect(repo.assignedToAsked.last, 'self');
     });
   });
 }

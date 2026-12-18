@@ -168,8 +168,12 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
     }
   }
 
-  /// Risk and every statement report can be narrowed to one dealer.
-  bool get _dealerFilter => _type.isStatement || _type == ReportType.par;
+  /// Risk, Profit (owner, 18 Dec 2026) and every statement report can be
+  /// narrowed to one dealer.
+  bool get _dealerFilter =>
+      _type.isStatement ||
+      _type == ReportType.par ||
+      _type == ReportType.kamai;
 
   String? get _assignedToLabel => switch (_assignedTo) {
     null => null,
@@ -272,6 +276,7 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
                 period: KamaiPeriod.month,
                 from: _range.start,
                 to: _range.end,
+                assignedTo: _assignedTo,
               )
             : null,
       );

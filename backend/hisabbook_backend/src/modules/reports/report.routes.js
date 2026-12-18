@@ -34,6 +34,8 @@ const kamaiQuery = z
     // Owner, 18 Dec 2026: a from–to range instead of a year (month bars inside it).
     from: day('From').optional(),
     to: day('To').optional(),
+    // Owner, 18 Dec 2026: "self" = the lender's own loans, or a dealer name.
+    assignedTo: assignedToQuery.optional(),
   })
   .superRefine(checkRange);
 

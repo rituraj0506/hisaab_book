@@ -34,6 +34,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
     int? year,
     DateTime? from,
     DateTime? to,
+    String? assignedTo,
   }) async {
     final range = from != null && to != null;
     final body = await _client.get<Map<String, dynamic>>(
@@ -43,6 +44,7 @@ class ReportsRepositoryImpl implements ReportsRepository {
         if (!range && year != null && period == KamaiPeriod.month) 'year': year,
         if (range) 'from': LoanDraft.ymd(from),
         if (range) 'to': LoanDraft.ymd(to),
+        'assignedTo': ?assignedTo,
       },
     );
     final data = body['data'] as Map<String, dynamic>? ?? const {};

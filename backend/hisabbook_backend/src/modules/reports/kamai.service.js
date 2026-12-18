@@ -19,6 +19,10 @@ const { todayInIndia } = require('../loans/loan.validation');
 const { byajTerms } = require('../loans/loan.penalty');
 const { byajOwedPaise, formatDate } = require('../loans/loan.service');
 const { LOAN_KIND, byajDueDates, byajAccruedPaise } = require('../loans/engine');
+const { dealerCondition } = require('../loans/loan.dealer');
+
+/** Mongo conditions for one "Assigned to" (owner, 18 Dec 2026), or none (all loans). */
+const loanFilterOf = (assignedTo) => (assignedTo ? dealerCondition(assignedTo) : {});
 
 const PERIOD = Object.freeze({ MONTH: 'month', YEAR: 'year' });
 /** Answer's period when from / to were given (owner, 18 Dec 2026): one bar per month in it. */
@@ -33,11 +37,16 @@ const lastDayOfMonth = (ym) => {
 };
 
 /** Map "YYYY-MM" -> parts collected from payments dated `from` … `to`. */
-async function paymentKamaiByMonth(ownerId, from, to) {
+async function paymentKamaiByMonth(ownerId, from, to, loanFilter = {}) {
+  // One dealer (or the own loans): only payments on those loans.
+  const loanIds = Object.keys(loanFilter).length
+    ? await Loan.find({ ownerId, ...loanFilter }).distinct('_id')
+    : null;
   const rows = await Transaction.aggregate([
     {
       $match: {
         ownerId: new mongoose.Types.ObjectId(String(ownerId)),
+        ...(loanIds ? { loanId: { $in: loanIds } } : {}),
         type: Transaction.TRANSACTION_TYPE.PAYMENT,
         reversedAt: null,
         date: { $gte: new Date(`${from}T00:00:00Z`), $lte: new Date(`${to}T00:00:00Z`) },
@@ -56,9 +65,10 @@ async function paymentKamaiByMonth(ownerId, from, to) {
 }
 
 /** Loans (not cancelled) given `from` … `to`: what was kept back at payout, by month. */
-async function payoutKamaiByMonth(ownerId, from, to) {
+async function payoutKamaiByMonth(ownerId, from, to, loanFilter = {}) {
   const loans = await Loan.find({
     ownerId,
+    ...loanFilter,
     status: { $ne: LOAN_STATUS.CANCELLED },
     startDate: { $gte: new Date(`${from}T00:00:00Z`), $lte: new Date(`${to}T00:00:00Z`) },
   })
@@ -78,10 +88,10 @@ async function payoutKamaiByMonth(ownerId, from, to) {
 }
 
 /** Interest / byaj of kishte due in `ym` that is still unpaid today (open loans). */
-async function unpaidDueInMonth(ownerId, ym) {
+async function unpaidDueInMonth(ownerId, ym, loanFilter = {}) {
   const from = `${ym}-01`;
   const to = lastDayOfMonth(ym);
-  const loans = await Loan.find({ ownerId, status: LOAN_STATUS.ACTIVE }).lean();
+  const loans = await Loan.find({ ownerId, ...loanFilter, status: LOAN_STATUS.ACTIVE }).lean();
   let paise = 0;
   for (const loan of loans) {
     if ((loan.kind ?? LOAN_KIND.BYAJ) === LOAN_KIND.BYAJ) {
@@ -145,23 +155,27 @@ async function firstYear(ownerId, thisYear) {
  * GET /reports/kamai?period=month&year=2027 → 12 month bars of that year.
  * GET /reports/kamai?period=year → one bar per year, first loan year to this year.
  */
-async function getKamai(ownerId, { period, year, from: rangeFrom, to: rangeTo }) {
+async function getKamai(ownerId, { period, year, from: rangeFrom, to: rangeTo, assignedTo }) {
+  const f = loanFilterOf(assignedTo);
+  const dealer = { assignedTo: assignedTo ?? null };
   const today = todayInIndia();
   const thisYear = Number(today.slice(0, 4));
   const startYear = await firstYear(ownerId, thisYear);
-  if (rangeFrom && rangeTo) return kamaiInRange(ownerId, today, rangeFrom, rangeTo, { first: startYear, last: thisYear });
+  if (rangeFrom && rangeTo) {
+    return { ...(await kamaiInRange(ownerId, today, rangeFrom, rangeTo, { first: startYear, last: thisYear }, f)), ...dealer };
+  }
   const fromYear = period === PERIOD.MONTH ? (year ?? thisYear) : startYear;
   const toYear = period === PERIOD.MONTH ? (year ?? thisYear) : thisYear;
   const from = `${fromYear}-01-01`;
   const to = `${toYear}-12-31`;
 
   const [payments, payouts] = await Promise.all([
-    paymentKamaiByMonth(ownerId, from, to),
-    payoutKamaiByMonth(ownerId, from, to),
+    paymentKamaiByMonth(ownerId, from, to, f),
+    payoutKamaiByMonth(ownerId, from, to, f),
   ]);
   const monthParts = (ym) => add(add(emptyParts(), payments.get(ym)), payouts.get(ym));
   const thisMonth = today.slice(0, 7);
-  const extra = fromYear <= thisYear && thisYear <= toYear ? await unpaidDueInMonth(ownerId, thisMonth) : null;
+  const extra = fromYear <= thisYear && thisYear <= toYear ? await unpaidDueInMonth(ownerId, thisMonth, f) : null;
 
   const bars = [];
   if (period === PERIOD.MONTH) {
@@ -186,19 +200,20 @@ async function getKamai(ownerId, { period, year, from: rangeFrom, to: rangeTo })
     period,
     year: period === PERIOD.MONTH ? fromYear : null,
     years: { first: startYear, last: thisYear },
+    ...dealer,
     bars,
     total: { interest: sum('interest'), charges: sum('charges'), penalty: sum('penalty'), total: sum('total') },
   };
 }
 
 /**
- * GET /reports/kamai?from=&to= (owner, 18 Dec 2026): one bar per month from … to; the first and
+ * GET /reports/kamai?from=&to=&assignedTo= (owner, 18 Dec 2026): one bar per month from … to; the first and
  * last bars are cut to the dates. "Expected" only on this month's bar when it is the whole month.
  */
-async function kamaiInRange(ownerId, today, from, to, years) {
+async function kamaiInRange(ownerId, today, from, to, years, loanFilter) {
   const [payments, payouts] = await Promise.all([
-    paymentKamaiByMonth(ownerId, from, to),
-    payoutKamaiByMonth(ownerId, from, to),
+    paymentKamaiByMonth(ownerId, from, to, loanFilter),
+    payoutKamaiByMonth(ownerId, from, to, loanFilter),
   ]);
   const thisMonth = today.slice(0, 7);
   const bars = [];
@@ -208,7 +223,7 @@ async function kamaiInRange(ownerId, today, from, to, years) {
     const barFrom = from > start ? from : start;
     const barTo = to < end ? to : end;
     const whole = barFrom === start && barTo === end;
-    const extra = whole && ym === thisMonth ? await unpaidDueInMonth(ownerId, ym) : null;
+    const extra = whole && ym === thisMonth ? await unpaidDueInMonth(ownerId, ym, loanFilter) : null;
     const parts = add(add(emptyParts(), payments.get(ym)), payouts.get(ym));
     bars.push(bar(ym, MONTH_NAMES[Number(ym.slice(5)) - 1], barFrom, barTo, parts, { today, expectedExtraPaise: extra }));
     const [y, m] = ym.split('-').map(Number);

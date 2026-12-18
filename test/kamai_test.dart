@@ -427,7 +427,7 @@ class FakeReportsRepository implements ReportsRepository {
   /// The Paid / Unpaid filter sent with each statement call.
   final showAsked = <ExpectedShow>[];
 
-  /// The "Assigned to" filter sent with each statement / risk call.
+  /// The "Assigned to" filter sent with each statement / risk / profit call.
   final assignedToAsked = <String?>[];
 
   /// Dealer names the fake server knows.
@@ -458,8 +458,10 @@ class FakeReportsRepository implements ReportsRepository {
     int? year,
     DateTime? from,
     DateTime? to,
+    String? assignedTo,
   }) async {
     calls.add((period, year));
+    assignedToAsked.add(assignedTo);
     kamaiRanges.add(from == null ? null : (from, to!));
     if (failWith != null) {
       final e = failWith!;

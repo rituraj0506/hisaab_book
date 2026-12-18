@@ -6,11 +6,13 @@ import '../data/models/statement_models.dart';
 abstract class ReportsRepository {
   /// Kamai bars: 12 months of [year] (default this year), or one per year;
   /// with [from] and [to], one bar per month inside those dates.
+  /// [assignedTo] ("self" or a dealer name) narrows it to those loans.
   Future<KamaiReport> kamai({
     required KamaiPeriod period,
     int? year,
     DateTime? from,
     DateTime? to,
+    String? assignedTo,
   });
 
   /// Graphs page: money in during [month] (any day of it), split for the pie.
