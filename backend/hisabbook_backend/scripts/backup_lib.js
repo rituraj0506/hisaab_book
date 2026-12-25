@@ -12,7 +12,8 @@
  * - Read-only on the source: documents are streamed (never all in memory), nothing is written.
  * - Users' login sessions (refreshSessions) are left out: they are useless after a restore and
  *   they are secrets. After a restore everyone logs in again.
- * - Old files are pruned: the newest 14 and the newest of each of the last 12 months are kept.
+ * - Old files are pruned: the newest 30 and the newest of every month (for ever) are kept
+ *   (owner, 25 Dec 2026: money records are kept for years).
  */
 const fs = require('fs');
 const path = require('path');
@@ -25,8 +26,7 @@ const { EJSON } = require('mongoose').mongo.BSON;
 const FORMAT = 'akfinance-backup';
 const VERSION = 1;
 const FILE_RE = /^akfinance_(\d{4}-\d{2}-\d{2})_(\d{4})\.backup\.json\.gz$/;
-const KEEP_NEWEST = 14;
-const KEEP_MONTHS = 12;
+const KEEP_NEWEST = 30;
 const BATCH = 500;
 
 /** Fields never written to a backup, per collection. */
@@ -184,8 +184,8 @@ async function restore(db, file, { force = false } = {}) {
 }
 
 /**
- * Deletes old backups in `dir`: keeps the newest KEEP_NEWEST, and the newest of each of the last
- * KEEP_MONTHS months. Only files named like a backup are touched. Returns the names deleted.
+ * Deletes old backups in `dir`: keeps the newest KEEP_NEWEST, and the newest of every month
+ * (never deleted). Only files named like a backup are touched. Returns the names deleted.
  */
 function prune(dir) {
   const files = fs
@@ -197,7 +197,7 @@ function prune(dir) {
   const months = new Set();
   for (const f of files) {
     const month = f.match(FILE_RE)[1].slice(0, 7);
-    if (!months.has(month) && months.size < KEEP_MONTHS) {
+    if (!months.has(month)) {
       months.add(month);
       keep.add(f);
     }
@@ -211,4 +211,4 @@ function prune(dir) {
 const size = (bytes) =>
   bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 
-module.exports = { backup, verifyBackup, restore, prune, fileNameFor, size, FILE_RE, KEEP_NEWEST, KEEP_MONTHS };
+module.exports = { backup, verifyBackup, restore, prune, fileNameFor, size, FILE_RE, KEEP_NEWEST };

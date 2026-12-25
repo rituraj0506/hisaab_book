@@ -4,13 +4,18 @@
  *
  *   BACKUP_DIR   where files go. Default: a folder "AKFinance_backups" next to the project
  *                (outside git). Point it at a Google Drive / OneDrive folder for an off-laptop copy.
+ *   EXCEL_DIR    where the month's Excel goes (monthly_excel.js). Default: "AKFinance_excel/monthly"
+ *                next to the project. On a month's last day the backup also makes its Excel.
  */
 require('dotenv').config({ quiet: true });
 const path = require('path');
 const { MongoClient } = require('mongoose').mongo;
 const { backup, verifyBackup, prune, size } = require('./backup_lib');
+const { makeMonthlyExcel } = require('./monthly_excel');
+const { todayInIndia } = require('../src/modules/loans/loan.validation');
 
 const DEFAULT_DIR = path.resolve(__dirname, '../../../../AKFinance_backups');
+const DEFAULT_EXCEL_DIR = path.resolve(__dirname, '../../../../AKFinance_excel/monthly');
 
 async function main() {
   const uri = process.env.MONGODB_URI;
@@ -30,6 +35,15 @@ async function main() {
     if (gone.length) console.log(`  removed old: ${gone.join(', ')}`);
   } finally {
     await client.close();
+  }
+
+  // The month's Excel. A failure here never undoes the backup above: it is logged on its own line.
+  try {
+    for (const f of await makeMonthlyExcel(dir, path.resolve(process.env.EXCEL_DIR || DEFAULT_EXCEL_DIR), todayInIndia())) {
+      console.log(`  monthly Excel: ${f}`);
+    }
+  } catch (err) {
+    console.error(`[${new Date().toISOString()}] MONTHLY EXCEL FAILED: ${err.message}`);
   }
 }
 

@@ -17,3 +17,7 @@ Thumbs.db
 *.backup.json.gz
 *.backup.json.gz.part
 AKFinance_backups/
+
+# Readable Excel made from a backup (client data): never in git
+akfinance_records_*.xlsx
+AKFinance_excel/

@@ -13,6 +13,7 @@
     "test": "jest --runInBand",
     "backup": "node scripts/backup.js",
     "restore": "node scripts/restore.js",
+    "backup-to-excel": "node scripts/backup_to_excel.js",
     "reset-password": "node scripts/reset_password.js"
   },
   "jest": {

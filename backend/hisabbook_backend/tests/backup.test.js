@@ -144,22 +144,33 @@ test('an empty database backs up and restores fine', async () => {
   await expect(verifyBackup(file)).resolves.toBeTruthy();
 });
 
-test('prune keeps the newest 14 and the newest of each of the last 12 months; nothing else is touched', () => {
+test('prune keeps the newest 30 and the newest of every month for ever (owner, 25 Dec 2026); nothing else is touched', () => {
   const names = [];
-  // Daily backups for 40 days back from 17 Dec 2026, and one on the 1st of each month for 2 years.
-  for (let d = 0; d < 40; d += 1) names.push(fileNameFor(new Date(Date.UTC(2026, 11, 17 - d, 18))));
-  for (let m = 1; m <= 24; m += 1) names.push(fileNameFor(new Date(Date.UTC(2026, 10 - m, 1, 18))));
+  // Daily backups for 60 days back from 17 Dec 2026, and two a month for 10 years before that.
+  for (let d = 0; d < 60; d += 1) names.push(fileNameFor(new Date(Date.UTC(2026, 11, 17 - d, 18))));
+  for (let m = 3; m <= 122; m += 1) {
+    names.push(fileNameFor(new Date(Date.UTC(2026, 11 - m, 5, 18))));
+    names.push(fileNameFor(new Date(Date.UTC(2026, 11 - m, 20, 18))));
+  }
   for (const n of names) fs.writeFileSync(path.join(dir, n), 'x');
   fs.writeFileSync(path.join(dir, 'notes.txt'), 'mine');
+  fs.writeFileSync(path.join(dir, 'backup.log'), 'log');
 
   const gone = prune(dir);
   const left = fs.readdirSync(dir).filter((f) => FILE_RE.test(f)).sort().reverse();
+  const monthOf = (f) => f.match(FILE_RE)[1].slice(0, 7);
+  const newestOfMonth = new Map();
+  for (const n of [...names].sort()) newestOfMonth.set(monthOf(n), n); // the last one wins
 
   expect(fs.existsSync(path.join(dir, 'notes.txt'))).toBe(true);
-  expect(left.slice(0, 14)).toEqual([...names].sort().reverse().slice(0, 14));
-  const months = new Set(left.map((f) => f.match(FILE_RE)[1].slice(0, 7)));
-  expect(months.size).toBe(12);
-  expect(left.length).toBe(14 + 11); // Dec is already among the newest 14
+  expect(fs.existsSync(path.join(dir, 'backup.log'))).toBe(true);
+  expect(left.slice(0, 30)).toEqual([...names].sort().reverse().slice(0, 30));
+  for (const n of newestOfMonth.values()) expect(left).toContain(n); // every month, 10 years back
+  expect(new Set(left.map(monthOf)).size).toBe(newestOfMonth.size);
+  // newest 30 (all in Nov–Dec 2026) + the newest of each older month; nothing in between
+  const older = [...newestOfMonth.values()].filter((n) => !left.slice(0, 30).includes(n));
+  expect(left.length).toBe(30 + older.length);
+  expect(left).not.toContain(fileNameFor(new Date(Date.UTC(2020, 5, 5, 18)))); // 5 Jun 2020: not the month's newest
   expect(gone.length + left.length).toBe(names.length);
   expect(prune(dir)).toEqual([]); // running again deletes nothing
 });
