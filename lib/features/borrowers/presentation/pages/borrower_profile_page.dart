@@ -7,6 +7,7 @@ import '../../../documents/statement_sheet.dart';
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../employees/presentation/widgets/choose_employee_sheet.dart';
 import '../../../loans/presentation/pages/create_loan_page.dart';
 import '../../../loans/presentation/widgets/borrower_loans_section.dart';
 import '../../data/models/borrower_model.dart';
@@ -168,6 +169,8 @@ class BorrowerProfilePage extends StatelessWidget {
                                 // Reloads when the loan count changes (new loan given).
                                 version: b.loanCount,
                               ),
+                              const SizedBox(height: 14),
+                              _CollectorCard(borrower: b),
                               const SizedBox(height: 14),
                               _ContactCard(borrower: b),
                               const SizedBox(height: 14),
@@ -586,6 +589,56 @@ class _InfoRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Which employee collects from this borrower, with Assign / Change.
+class _CollectorCard extends StatelessWidget {
+  const _CollectorCard({required this.borrower});
+
+  final BorrowerModel borrower;
+
+  Future<void> _choose(BuildContext context) async {
+    final profile = context.read<BorrowerProfileCubit>();
+    final changed = await ChooseEmployeeSheet.show(context, borrower);
+    if (changed && !profile.isClosed) profile.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = borrower.collector;
+    return _Card(
+      title: 'COLLECTED BY',
+      action: TextButton(
+        onPressed: () => _choose(context),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        child: Text(c == null ? 'Assign' : 'Change'),
+      ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            c == null
+                ? 'No employee assigned'
+                : c.active
+                ? c.name
+                : '${c.name} (login off)',
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: c == null ? FontWeight.w400 : FontWeight.w600,
+              color: c == null
+                  ? AppColors.textMuted
+                  : c.active
+                  ? AppColors.textPrimary
+                  : AppColors.danger,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

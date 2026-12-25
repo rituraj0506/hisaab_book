@@ -38,7 +38,7 @@ async function main() {
   try {
     await restore(mongoose.connection.db, a.file, { force: a.flags.has('--force') });
     // Load every model, then build its indexes (unique loan numbers, receipts …).
-    for (const m of ['users/user', 'borrowers/borrower', 'loans/loan', 'loans/loan_counter', 'transactions/transaction', 'payments/receipt_counter']) {
+    for (const m of ['users/user', 'borrowers/borrower', 'loans/loan', 'loans/loan_counter', 'transactions/transaction', 'payments/receipt_counter', 'collection_requests/collection_request']) {
       require(`../src/modules/${m}.model`);
     }
     for (const model of Object.values(mongoose.models)) await model.syncIndexes();

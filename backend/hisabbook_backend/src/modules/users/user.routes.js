@@ -1,6 +1,6 @@
 const express = require('express');
 const { z } = require('zod');
-const { requireAuth } = require('../../middlewares/auth.middleware');
+const { requireAuth, requireOwner } = require('../../middlewares/auth.middleware');
 const validate = require('../../middlewares/validate.middleware');
 const asyncHandler = require('../../utils/asyncHandler');
 const controller = require('./user.controller');
@@ -16,6 +16,7 @@ const updateMeSchema = z
 
 router.use(requireAuth);
 router.get('/me', asyncHandler(controller.getMe));
-router.patch('/me', validate({ body: updateMeSchema }), asyncHandler(controller.updateMe));
+// An employee's name is kept by the lender (it is printed on receipts).
+router.patch('/me', requireOwner, validate({ body: updateMeSchema }), asyncHandler(controller.updateMe));
 
 module.exports = router;

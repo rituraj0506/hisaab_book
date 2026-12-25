@@ -20,6 +20,10 @@ import '../../features/collections/presentation/pages/collections_page.dart';
 import '../../features/dashboard/domain/dashboard_repository.dart';
 import '../../features/dashboard/presentation/cubits/dashboard_cubit.dart';
 import '../../features/dashboard/presentation/pages/home_page.dart';
+import '../../features/employees/domain/employees_repository.dart';
+import '../../features/employees/presentation/cubits/employees_cubit.dart';
+import '../../features/employees/presentation/pages/employees_page.dart';
+import '../../features/staff/presentation/pages/home_gate.dart';
 import '../../features/loans/domain/loans_repository.dart';
 import '../../features/loans/data/models/loan_preview.dart';
 import '../../features/loans/presentation/cubits/create_loan_cubit.dart';
@@ -51,6 +55,7 @@ class AppRoutes {
   static const collections = '/collections';
   static const reportPdf = '/reports/pdf';
   static const graphs = '/reports/graphs';
+  static const employees = '/employees';
 
   /// The app starts with just this one page (see MaterialApp.onGenerateInitialRoutes).
   static List<Route<dynamic>> initialRoutes(String name) => [
@@ -62,25 +67,28 @@ class AppRoutes {
     final Widget page = switch (settings.name) {
       login => const LoginPage(),
       register => const RegisterPage(),
-      home => MultiBlocProvider(
-        providers: [
-          BlocProvider(
-            create: (c) =>
-                DashboardCubit(c.read<DashboardRepository>())..load(),
-          ),
-          BlocProvider(
-            create: (c) =>
-                BorrowersCubit(c.read<BorrowersRepository>())..load(),
-          ),
-          BlocProvider(
-            create: (c) => LoansListCubit(c.read<LoansRepository>())..load(),
-          ),
-          BlocProvider(
-            create: (c) => ReportsCubit(c.read<ReportsRepository>())..load(),
-          ),
-          BlocProvider(create: (c) => ParCubit(c.read<ReportsRepository>())),
-        ],
-        child: const HomePage(),
+      // An employee gets their own home there (HomeGate).
+      home => HomeGate(
+        lender: (_) => MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (c) =>
+                  DashboardCubit(c.read<DashboardRepository>())..load(),
+            ),
+            BlocProvider(
+              create: (c) =>
+                  BorrowersCubit(c.read<BorrowersRepository>())..load(),
+            ),
+            BlocProvider(
+              create: (c) => LoansListCubit(c.read<LoansRepository>())..load(),
+            ),
+            BlocProvider(
+              create: (c) => ReportsCubit(c.read<ReportsRepository>())..load(),
+            ),
+            BlocProvider(create: (c) => ParCubit(c.read<ReportsRepository>())),
+          ],
+          child: const HomePage(),
+        ),
       ),
       addBorrower => BlocProvider(
         create: (c) => BorrowerFormCubit(c.read<BorrowersRepository>()),
@@ -121,7 +129,9 @@ class AppRoutes {
       collections => BlocProvider(
         create: (c) => DuesCubit(
           c.read<CollectionsRepository>(),
-          mode: args == CollectionView.overdue ? DuesMode.overdue : DuesMode.collect,
+          mode: args == CollectionView.overdue
+              ? DuesMode.overdue
+              : DuesMode.collect,
         )..load(),
         child: const CollectionsPage(),
       ),
@@ -134,6 +144,10 @@ class AppRoutes {
         ),
       ),
       graphs => const GraphsPage(),
+      employees => BlocProvider(
+        create: (c) => EmployeesCubit(c.read<EmployeesRepository>())..load(),
+        child: const EmployeesPage(),
+      ),
       _ => const _UnknownPage(),
     };
     return MaterialPageRoute(builder: (_) => page, settings: settings);

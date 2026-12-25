@@ -8,6 +8,7 @@ import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../borrowers/presentation/pages/borrower_form_page.dart';
 import '../../../collections/data/models/collection_models.dart';
 import '../../../collections/presentation/pages/collections_page.dart';
+import '../../../employees/presentation/pages/employees_page.dart';
 import '../../../loans/data/models/loan_preview.dart';
 import '../../../loans/presentation/pages/loan_details_page.dart';
 import '../../../reports/presentation/pages/report_pdf_page.dart';
@@ -101,6 +102,12 @@ class DashboardPage extends StatelessWidget {
           icon: Icons.pie_chart_rounded,
           color: const Color(0xFF2563EB),
           onTap: () => GraphsPage.open(context),
+        ),
+        FeatureItem(
+          label: 'Employees',
+          icon: Icons.badge_rounded,
+          color: const Color(0xFFB45309),
+          onTap: () => EmployeesPage.open(context),
         ),
       ];
 

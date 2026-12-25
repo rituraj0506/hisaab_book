@@ -6,6 +6,8 @@ const loanRoutes = require('../modules/loans/loan.routes');
 const paymentRoutes = require('../modules/payments/payment.routes');
 const collectionRoutes = require('../modules/collections/collection.routes');
 const dashboardRoutes = require('../modules/dashboard/dashboard.routes');
+const employeeRoutes = require('../modules/employees/employee.routes');
+const staffRoutes = require('../modules/staff/staff.routes');
 const reportRoutes = require('../modules/reports/report.routes');
 
 // Everything here is mounted under /api/v1.
@@ -23,6 +25,10 @@ router.use('/collections', collectionRoutes);
 router.use('/dashboard', dashboardRoutes);
 // Kamai, Portfolio at Risk
 router.use('/reports', reportRoutes);
+// The lender's employees and their logins
+router.use('/employees', employeeRoutes);
+// What an employee sees: only their assigned borrowers
+router.use('/staff', staffRoutes);
 
 // Not built yet: statements.
 

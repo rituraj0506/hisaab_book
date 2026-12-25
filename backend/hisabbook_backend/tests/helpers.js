@@ -66,6 +66,28 @@ async function createBorrower(owner, overrides = {}) {
   return res.body.data.borrower;
 }
 
+/**
+ * Adds an employee for `owner` and finishes the first login (own password set).
+ * Returns the employee with { auth, accessToken, refreshToken, password }.
+ */
+async function createEmployee(owner, overrides = {}) {
+  const made = await api()
+    .post('/api/v1/employees')
+    .set('Authorization', owner.auth)
+    .send({ name: 'Suresh Collector', mobile: nextMobile(), ...overrides });
+  if (made.status !== 201) throw new Error(`employee failed: ${made.status} ${JSON.stringify(made.body)}`);
+  const { employee, password: temporary } = made.body.data;
+  const first = await api().post('/api/v1/auth/login').send({ mobile: employee.mobile, password: temporary });
+  const password = 'Employee@123';
+  const res = await api()
+    .post('/api/v1/auth/change-password')
+    .set('Authorization', `Bearer ${first.body.data.accessToken}`)
+    .send({ currentPassword: temporary, newPassword: password });
+  if (res.status !== 200) throw new Error(`first login failed: ${res.status} ${JSON.stringify(res.body)}`);
+  const { accessToken, refreshToken } = res.body.data;
+  return { ...employee, password, accessToken, refreshToken, auth: `Bearer ${accessToken}` };
+}
+
 module.exports = {
   startDb,
   stopDb,
@@ -75,4 +97,5 @@ module.exports = {
   registerOwner,
   validAadhaar,
   createBorrower,
+  createEmployee,
 };

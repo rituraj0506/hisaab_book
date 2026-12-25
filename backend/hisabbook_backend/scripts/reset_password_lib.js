@@ -4,20 +4,13 @@
  * version up), and writes one line to reset.log (never the password).
  * The user logs in with it and sets a new one in Account → Change password.
  */
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcrypt');
+const { temporaryPassword } = require('../src/utils/temporary_password');
 const { mobile: mobileSchema } = require('../src/modules/auth/auth.validation');
 
 const LOG_FILE = path.resolve(__dirname, '../reset.log');
-
-/** "Akf-4821-qzmw": easy to read out on the phone, random enough (10^4 × 26^4 ≈ 4.5 billion). */
-function temporaryPassword() {
-  const digits = String(crypto.randomInt(0, 10000)).padStart(4, '0');
-  const letters = Array.from({ length: 4 }, () => String.fromCharCode(97 + crypto.randomInt(0, 26))).join('');
-  return `Akf-${digits}-${letters}`;
-}
 
 /** "+91 98765-43210" → "9876543210"; throws on a wrong number. */
 function cleanMobile(text) {

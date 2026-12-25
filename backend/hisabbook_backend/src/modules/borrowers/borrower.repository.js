@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Borrower = require('./borrower.model');
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -88,6 +89,38 @@ const borrowerRepository = {
   async stampLoan(ownerId, borrowerId) {
     const res = await Borrower.updateOne({ _id: borrowerId, ownerId, ...LIVE }, { $inc: { loanSeq: 1 } });
     return res.matchedCount === 1;
+  },
+
+  /** Live borrowers of this owner among `ids`: who collects from them now. */
+  collectorsOf(ownerId, ids) {
+    return Borrower.find({ _id: { $in: ids }, ownerId, ...LIVE }).select('collectorId').lean();
+  },
+
+  /** Gives the borrowers to `collectorId` (null = nobody); `items`: [{ id, history }]. */
+  setCollector(ownerId, collectorId, items) {
+    return Borrower.bulkWrite(
+      items.map(({ id, history }) => ({
+        updateOne: {
+          filter: { _id: id, ownerId, ...LIVE },
+          update: buildUpdate(
+            collectorId
+              ? { set: { collectorId }, history }
+              : { unset: { collectorId: 1 }, history },
+          ),
+        },
+      })),
+      { ordered: false },
+    );
+  },
+
+  /** How many live borrowers each employee has: Map employeeId -> count; 'none' = nobody's. */
+  async countByCollector(ownerId) {
+    const rows = await Borrower.aggregate([
+      // aggregate() does not cast like find(): the owner id must be an ObjectId here.
+      { $match: { ownerId: new mongoose.Types.ObjectId(String(ownerId)), ...LIVE } },
+      { $group: { _id: { $ifNull: ['$collectorId', 'none'] }, count: { $sum: 1 } } },
+    ]);
+    return new Map(rows.map((r) => [String(r._id), r.count]));
   },
 
   /** Hide the borrower (has loan history). Only a live borrower can be archived. */

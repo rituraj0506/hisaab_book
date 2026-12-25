@@ -21,6 +21,7 @@ const { buildLoanFields, toLoanResponse, formatDate, assertLoanTypeOffered } = r
 const { assetHistoryResponse, numberWarnings } = require('./loan.asset');
 const { todayInIndia } = require('./loan.validation');
 const { LOAN_KIND } = require('./engine');
+const { assertNothingWaiting } = require('../collection_requests/collection_request.guard');
 
 const { TRANSACTION_TYPE } = Transaction;
 const HISTORY_LIMIT = 50;
@@ -96,6 +97,7 @@ async function correctLoan(ownerId, loanId, input) {
       if (String(input.borrowerId) !== String(loan.borrowerId)) {
         throw ApiError.badRequest('The borrower of a loan cannot be changed. Cancel it and give a new loan.');
       }
+      await assertNothingWaiting(ownerId, loan._id, session);
       const activity = await Transaction.exists({
         ownerId,
         loanId: loan._id,

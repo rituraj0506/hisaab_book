@@ -73,6 +73,7 @@ class BorrowerChange extends Equatable {
     'address.district' => 'District',
     'address.state' => 'State',
     'address.pincode' => 'Pincode',
+    'collector' => 'Collected by',
     _ => field,
   };
 
@@ -118,6 +119,31 @@ class BorrowerHistoryEntry extends Equatable {
   List<Object?> get props => [at, action, changes];
 }
 
+/// The employee who collects from a borrower.
+class BorrowerCollector extends Equatable {
+  const BorrowerCollector({
+    required this.id,
+    required this.name,
+    this.active = true,
+  });
+
+  final String id;
+  final String name;
+
+  /// False: their login is turned off, so nobody is really collecting.
+  final bool active;
+
+  factory BorrowerCollector.fromJson(Map<String, dynamic> json) =>
+      BorrowerCollector(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        active: json['active'] as bool? ?? true,
+      );
+
+  @override
+  List<Object?> get props => [id, name, active];
+}
+
 class BorrowerModel extends Equatable {
   const BorrowerModel({
     required this.id,
@@ -134,7 +160,11 @@ class BorrowerModel extends Equatable {
     this.pastLoans = 0,
     this.history = const [],
     this.vehicleNumbers = const [],
+    this.collector,
   });
+
+  /// The employee who collects from them; null = nobody yet.
+  final BorrowerCollector? collector;
 
   /// Vehicle / chassis numbers on their loans (list only), to search by them.
   final List<String> vehicleNumbers;
@@ -146,6 +176,16 @@ class BorrowerModel extends Equatable {
     return vehicleNumbers.any(
       (n) => n.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '').contains(q),
     );
+  }
+
+  /// The search box: name, mobile, village, or a vehicle / chassis number.
+  bool matches(String query) {
+    final q = query.trim().toLowerCase();
+    return q.isEmpty ||
+        name.toLowerCase().contains(q) ||
+        mobile.contains(q) ||
+        village.toLowerCase().contains(q) ||
+        matchesNumber(q);
   }
 
   final String id;
@@ -218,6 +258,11 @@ class BorrowerModel extends Equatable {
         for (final n in (json['vehicleNumbers'] as List<dynamic>? ?? const []))
           if (n is String) n,
       ],
+      collector: json['collector'] is Map<String, dynamic>
+          ? BorrowerCollector.fromJson(
+              json['collector'] as Map<String, dynamic>,
+            )
+          : null,
     );
   }
 
@@ -237,5 +282,6 @@ class BorrowerModel extends Equatable {
     pastLoans,
     history,
     vehicleNumbers,
+    collector,
   ];
 }

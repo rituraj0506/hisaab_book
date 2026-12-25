@@ -6,6 +6,8 @@ const mongoose = require('mongoose');
 const receiptCounterSchema = new mongoose.Schema({
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
   seq: { type: Number, required: true, default: 0 },
+  // Employees' collection receipts "C-0001" (collection_requests).
+  collectionSeq: { type: Number, default: 0 },
 });
 
 module.exports =

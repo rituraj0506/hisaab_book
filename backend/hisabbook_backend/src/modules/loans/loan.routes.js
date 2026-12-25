@@ -1,5 +1,5 @@
 const express = require('express');
-const { requireAuth } = require('../../middlewares/auth.middleware');
+const { requireAuth, requireOwner } = require('../../middlewares/auth.middleware');
 const validate = require('../../middlewares/validate.middleware');
 const asyncHandler = require('../../utils/asyncHandler');
 const controller = require('./loan.controller');
@@ -14,7 +14,7 @@ const { assetPatchSchema } = require('./loan.asset');
 
 const router = express.Router();
 
-router.use(asyncHandler(requireAuth));
+router.use(asyncHandler(requireAuth), requireOwner);
 
 // No edit or delete of a loan's money once money has touched it: amounts never change (P8).
 // Only what the loan is for and its vehicle / asset numbers can be changed (loan.asset.js).

@@ -3,7 +3,6 @@ const jwt = require('jsonwebtoken');
 const env = require('../../config/env');
 const ApiError = require('../../utils/ApiError');
 const { generateTokenId, sha256 } = require('../../utils/generate_id');
-const { USER_STATUS } = require('../../constants/roles');
 const userRepository = require('../users/user.repository');
 const { toPublicUser } = require('../users/user.service');
 const authRepository = require('./auth.repository');
@@ -57,7 +56,7 @@ async function login({ mobile, password }) {
   const passwordOk = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
 
   if (!user || !passwordOk) throw ApiError.unauthorized(INVALID_LOGIN);
-  if (user.status !== USER_STATUS.ACTIVE) throw ApiError.forbidden('This account is disabled');
+  if (!(await userRepository.canUseApp(user))) throw ApiError.forbidden('This account is disabled');
 
   const tokens = await issueTokens(user);
   return { user: toPublicUser(user), ...tokens };
@@ -93,7 +92,7 @@ async function refresh({ refreshToken }) {
   }
 
   const user = await userRepository.findById(payload.sub);
-  if (!user || user.status !== USER_STATUS.ACTIVE) throw ApiError.unauthorized('Account not active');
+  if (!(await userRepository.canUseApp(user))) throw ApiError.unauthorized('Account not active');
 
   const tokens = await issueTokens(user);
   return { user: toPublicUser(user), ...tokens };
@@ -135,4 +134,4 @@ async function changePassword(userId, { currentPassword, newPassword }) {
   return { user: toPublicUser(updated), ...tokens };
 }
 
-module.exports = { register, login, refresh, logout, changePassword };
+module.exports = { register, login, refresh, logout, changePassword, BCRYPT_ROUNDS };

@@ -13,6 +13,7 @@ const Transaction = require('../transactions/transaction.model');
 const ReceiptCounter = require('./receipt_counter.model');
 const loanRepository = require('../loans/loan.repository');
 const loanService = require('../loans/loan.service');
+const { assertNothingWaiting } = require('../collection_requests/collection_request.guard');
 const {
   effectiveKishte,
   kishtPenaltyLeftPaise,
@@ -311,6 +312,7 @@ async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = fa
       let discountPaise = 0;
       let discountKishte;
       if (settle) {
+        await assertNothingWaiting(ownerId, loan._id, session);
         discountPaise = rupeesToPaise(input.discount ?? 0);
         const plan = planSettlement(loan, discountPaise, input.date);
         toPay = plan.discounted;
@@ -734,6 +736,7 @@ async function cancelLoan(ownerId, loanId, { reason }) {
     await session.withTransaction(async () => {
       const loan = await findLoanOr404(ownerId, loanId, session);
       if (loan.status !== LOAN_STATUS.ACTIVE) throw notActive(loan);
+      await assertNothingWaiting(ownerId, loan._id, session);
       const paid = await Transaction.exists({
         ownerId,
         loanId: loan._id,
@@ -793,6 +796,7 @@ async function listTransactions(ownerId, loanId) {
 module.exports = {
   UNDO_DAYS,
   transactionView,
+  checkPayable,
   planPayment,
   previewPayment,
   collectPayment,

@@ -44,6 +44,9 @@ const borrowerSchema = new mongoose.Schema(
     pan: { type: String, trim: true, uppercase: true },
     address: { type: addressSchema, default: undefined },
     notes: { type: String, trim: true, maxlength: 500 },
+    // The employee who collects from this borrower (all their loans); none = nobody yet.
+    // Not the loan's "Assigned to", which is the dealer.
+    collectorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     // Set when the borrower is deleted after having loans: hidden, not erased,
     // so old loans keep their history and the borrower can be restored.
     archivedAt: { type: Date, default: null },
@@ -62,6 +65,7 @@ borrowerSchema.statics.HISTORY_LIMIT = 50;
 // Newest-first listing per owner, with cursor pagination on _id.
 borrowerSchema.index({ ownerId: 1, _id: -1 });
 borrowerSchema.index({ ownerId: 1, mobile: 1 });
+borrowerSchema.index({ ownerId: 1, collectorId: 1 });
 // One Aadhaar / PAN per borrower within one owner's book.
 borrowerSchema.index(
   { ownerId: 1, aadhaar: 1 },

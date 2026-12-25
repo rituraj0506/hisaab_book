@@ -8,7 +8,11 @@ import '../cubits/auth_cubit.dart';
 /// Change password (owner, 18 Dec 2026): current, new and new again. This
 /// phone stays logged in; every other phone is logged out by the server.
 class ChangePasswordSheet extends StatefulWidget {
-  const ChangePasswordSheet({super.key});
+  const ChangePasswordSheet({super.key, this.firstLogin = false});
+
+  /// On a page of its own for an employee's first login: the current password is
+  /// the temporary one, and there is no sheet to close afterwards.
+  final bool firstLogin;
 
   /// Opens the sheet; shows "Password changed" when it worked.
   static Future<void> show(BuildContext context) async {
@@ -76,7 +80,7 @@ class _ChangePasswordSheetState extends State<ChangePasswordSheet> {
         currentPassword: _current.text,
         newPassword: _new.text,
       );
-      if (mounted) Navigator.pop(context, true);
+      if (mounted && !widget.firstLogin) Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -120,13 +124,15 @@ class _ChangePasswordSheetState extends State<ChangePasswordSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Change password',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+              Text(
+                widget.firstLogin ? 'Set your own password' : 'Change password',
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
               ),
-              const Text(
-                'Other phones using this account will be logged out.',
-                style: TextStyle(color: AppColors.textMuted),
+              Text(
+                widget.firstLogin
+                    ? 'You logged in with a temporary password. Choose your own to continue.'
+                    : 'Other phones using this account will be logged out.',
+                style: const TextStyle(color: AppColors.textMuted),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -134,9 +140,13 @@ class _ChangePasswordSheetState extends State<ChangePasswordSheet> {
                 controller: _current,
                 obscureText: _hidden,
                 textInputAction: TextInputAction.next,
-                decoration: _decoration('Current password'),
+                decoration: _decoration(
+                  widget.firstLogin ? 'Temporary password' : 'Current password',
+                ),
                 validator: (v) => (v ?? '').isEmpty
-                    ? 'Enter your current password'
+                    ? (widget.firstLogin
+                          ? 'Enter the temporary password'
+                          : 'Enter your current password')
                     : _currentError,
               ),
               const SizedBox(height: 12),
@@ -194,9 +204,9 @@ class _ChangePasswordSheetState extends State<ChangePasswordSheet> {
                             color: Colors.white,
                           ),
                         )
-                      : const Text(
-                          'Change password',
-                          style: TextStyle(
+                      : Text(
+                          widget.firstLogin ? 'Save password' : 'Change password',
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),

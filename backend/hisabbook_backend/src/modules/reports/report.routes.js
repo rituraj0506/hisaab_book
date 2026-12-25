@@ -1,6 +1,6 @@
 const express = require('express');
 const { z } = require('zod');
-const { requireAuth } = require('../../middlewares/auth.middleware');
+const { requireAuth, requireOwner } = require('../../middlewares/auth.middleware');
 const validate = require('../../middlewares/validate.middleware');
 const asyncHandler = require('../../utils/asyncHandler');
 const ApiResponse = require('../../utils/ApiResponse');
@@ -78,7 +78,7 @@ const statementQuery = z
 
 const router = express.Router();
 
-router.use(asyncHandler(requireAuth));
+router.use(asyncHandler(requireAuth), requireOwner);
 
 router.get(
   '/kamai',

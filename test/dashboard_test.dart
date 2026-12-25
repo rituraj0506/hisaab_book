@@ -288,7 +288,7 @@ void main() {
       expect(badge('Collect Payment', '1'), findsOneWidget);
       expect(badge('Overdue', '2'), findsOneWidget);
       expect(find.text('Due This Week'), findsNothing);
-      for (final tile in ['Add Borrower', 'Collect Payment', 'Borrowers', 'Overdue', 'PDF / Excel', 'Reports', 'Graphs']) {
+      for (final tile in ['Add Borrower', 'Collect Payment', 'Borrowers', 'Overdue', 'PDF / Excel', 'Reports', 'Graphs', 'Employees']) {
         expect(find.text(tile), findsWidgets, reason: tile);
       }
     });

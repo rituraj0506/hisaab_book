@@ -1,5 +1,5 @@
 const express = require('express');
-const { requireAuth } = require('../../middlewares/auth.middleware');
+const { requireAuth, requireOwner } = require('../../middlewares/auth.middleware');
 const validate = require('../../middlewares/validate.middleware');
 const asyncHandler = require('../../utils/asyncHandler');
 const controller = require('./payment.controller');
@@ -19,7 +19,7 @@ const {
 // Mounted at /loans/:loanId (mergeParams so :loanId is visible here).
 const router = express.Router({ mergeParams: true });
 
-router.use(asyncHandler(requireAuth));
+router.use(asyncHandler(requireAuth), requireOwner);
 
 router.post(
   '/payments/preview',

@@ -2,6 +2,7 @@ const ApiError = require('../../utils/ApiError');
 const borrowerRepository = require('./borrower.repository');
 const loanRepository = require('../loans/loan.repository');
 const loanService = require('../loans/loan.service');
+const userRepository = require('../users/user.repository');
 
 const ADDRESS_FIELDS = ['line', 'landmark', 'city', 'district', 'state', 'pincode'];
 const KYC_FIELDS = new Set(['aadhaar', 'pan']);
@@ -15,7 +16,7 @@ function mask(field, value) {
 
 const rupees = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
-function toBorrowerResponse(borrower, summary, { withHistory = false } = {}) {
+function toBorrowerResponse(borrower, summary, { withHistory = false, collectors } = {}) {
   const out = {
     id: borrower._id.toString(),
     name: borrower.name,
@@ -25,6 +26,8 @@ function toBorrowerResponse(borrower, summary, { withHistory = false } = {}) {
     address: borrower.address ?? null,
     notes: borrower.notes ?? null,
     loans: summary ?? { activeCount: 0, totalOutstanding: 0 },
+    // The employee who collects from them: { id, name, active } or null.
+    collector: collectors?.get(String(borrower.collectorId)) ?? null,
     deletedAt: borrower.archivedAt ?? null,
     createdAt: borrower.createdAt,
     updatedAt: borrower.updatedAt,
@@ -83,12 +86,13 @@ function diff(current, requested) {
 /** One borrower for the profile screen: loan summary, total loans ever, history. */
 async function withSummary(ownerId, borrower, options) {
   const key = borrower._id.toString();
-  const [summaries, counts] = await Promise.all([
+  const [summaries, counts, collectors] = await Promise.all([
     loanService.summarizeByBorrower(ownerId, [borrower._id]),
     loanRepository.countForBorrowers(ownerId, [borrower._id]),
+    userRepository.employeeNames(ownerId),
   ]);
   return {
-    ...toBorrowerResponse(borrower, summaries.get(key), options),
+    ...toBorrowerResponse(borrower, summaries.get(key), { ...options, collectors }),
     pastLoans: counts.get(key) ?? 0,
   };
 }
@@ -156,12 +160,13 @@ async function listBorrowers(ownerId, query) {
       pastLoans: counts.get(b._id.toString()) ?? 0,
     }));
   } else {
-    const [summaries, numbers] = await Promise.all([
+    const [summaries, numbers, collectors] = await Promise.all([
       loanService.summarizeByBorrower(ownerId, ids),
       loanRepository.numbersForBorrowers(ownerId, ids),
+      userRepository.employeeNames(ownerId),
     ]);
     items = page.map((b) => ({
-      ...toBorrowerResponse(b, summaries.get(b._id.toString())),
+      ...toBorrowerResponse(b, summaries.get(b._id.toString()), { collectors }),
       // Vehicle / chassis numbers of their loans, so the app can search the list by them.
       vehicleNumbers: numbers.get(b._id.toString()) ?? [],
     }));

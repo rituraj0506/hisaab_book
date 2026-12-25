@@ -6,12 +6,26 @@ class UserModel extends Equatable {
     required this.name,
     required this.mobile,
     this.businessName,
+    this.role = 'owner',
+    this.designation,
+    this.mustChangePassword = false,
   });
 
   final String id;
   final String name;
   final String mobile;
   final String? businessName;
+
+  /// "owner" (the lender) or "employee".
+  final String role;
+
+  /// Employees only, e.g. "Collection agent".
+  final String? designation;
+
+  /// An employee still on the temporary password from the lender.
+  final bool mustChangePassword;
+
+  bool get isEmployee => role == 'employee';
 
   /// Name shown in greetings: business name if set, else the person's name.
   String get displayName =>
@@ -26,6 +40,10 @@ class UserModel extends Equatable {
     name: json['name'] as String,
     mobile: json['mobile'] as String,
     businessName: (json['businessName'] ?? json['business_name']) as String?,
+    // Not there in a user saved by an older app version: a lender.
+    role: json['role'] as String? ?? 'owner',
+    designation: json['designation'] as String?,
+    mustChangePassword: json['mustChangePassword'] as bool? ?? false,
   );
 
   Map<String, dynamic> toJson() => {
@@ -33,8 +51,19 @@ class UserModel extends Equatable {
     'name': name,
     'mobile': mobile,
     'businessName': businessName,
+    'role': role,
+    'designation': designation,
+    'mustChangePassword': mustChangePassword,
   };
 
   @override
-  List<Object?> get props => [id, name, mobile, businessName];
+  List<Object?> get props => [
+    id,
+    name,
+    mobile,
+    businessName,
+    role,
+    designation,
+    mustChangePassword,
+  ];
 }

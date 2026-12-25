@@ -1,5 +1,5 @@
 const express = require('express');
-const { requireAuth } = require('../../middlewares/auth.middleware');
+const { requireAuth, requireOwner } = require('../../middlewares/auth.middleware');
 const validate = require('../../middlewares/validate.middleware');
 const asyncHandler = require('../../utils/asyncHandler');
 const controller = require('./borrower.controller');
@@ -20,7 +20,7 @@ const statementQuery = z.object({
 
 const router = express.Router();
 
-router.use(asyncHandler(requireAuth));
+router.use(asyncHandler(requireAuth), requireOwner);
 
 router.post('/', validate({ body: createBorrowerSchema }), asyncHandler(controller.create));
 router.get('/', validate({ query: listBorrowersQuery }), asyncHandler(controller.list));

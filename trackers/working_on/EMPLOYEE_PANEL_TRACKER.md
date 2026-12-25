@@ -1,0 +1,277 @@
+# Employee panel — plan and tracker
+
+Status: **Features 1 to 4 built and tested locally: not committed / deployed. Next: Feature 5 (approvals). Do not deploy Feature 4 without Feature 5: nobody could approve. Owner's phone checks are open.**
+
+Flow: WORKING_WITH_CLAUDE.md. Owner: Kishan (signs off). App text: professional English.
+Words used here: **lender** = the client (AK Finance), **employee** = the person who collects for them.
+
+## 1. The ask (5W + H), 25 Dec 2026
+
+| | |
+|---|---|
+| **What** | The lender adds employees and gives each a login. An employee sees only the borrowers and features given to them, collects money and gives a receipt. The collection reaches the loan only after the lender approves it. The lender sees who collected how much, and can hand out late borrowers by days late (e.g. 31–60). |
+| **Why** | The lender does not collect everything personally; employees must not see the whole business (interest, principal, profit, other borrowers). |
+| **Where** | Same app, same login page: the lender gets an Employees section, an employee gets a small home of their own. Backend: new routes, plus a role check on every existing route. |
+| **When** | Now. No date given. The client already uses the live app. |
+| **Who** | Lender and their employees. Borrowers get the receipt. Owner signs off. |
+| **How (done)** | An employee logs in on their own phone, sees only assigned borrowers, collects; the loan does not move; the lender approves; the loan, receipt and reports are right. |
+
+## 2. What the code does today (read-only check, 25 Dec 2026)
+
+- There is only one role, `owner` (`constants/roles.js`). Every route uses `requireAuth` and treats
+  the logged-in user's id as the owner of the data. **No route checks the role**, so an employee
+  login without a role check could use every lender route (on an empty book of their own).
+- `requireAuth` reads the user from the database on every call, so disabling an employee works at once.
+- A payment is saved by `savePayment` in one database transaction, with a receipt number `R-0001`.
+- Two facts of the payment rules shape the approval step:
+  - a payment **cannot be dated before the loan's last payment**, so approvals must go oldest first;
+  - a payment **above what is due is refused**, so waiting requests must count when a new one is made.
+- Penalty is worked out **on the payment date**. Approving two days late with the original collection
+  date does not add penalty to the borrower.
+- `assignedTo` on a loan already means the **dealer**. The employee needs another name:
+  `collectorId` in code, **"Collected by employee"** on screen. The two are never mixed.
+- The receipt prints Penalty / Interest / Principal / Charges and what is left ("Where it went").
+- Late buckets already exist in Risk (PAR): 1–30, 31–60, 61–90, 91–180, 180+.
+- Adding a borrower can answer with the details of a deleted borrower. An employee must not get those.
+- The database backup takes every collection, so new ones are included without a change.
+- The app has PDF and share, but no push notifications.
+- Baseline before any change: backend 825 / 825 tests, app 427 tests, analyzer clean.
+
+## 3. Decisions (recommended answer first)
+
+Decided by the owner, 25 Dec 2026: **D4** = no total left; **D6** = the lender assigns by days late (31–60,
+61–90 …) and the employee sees only what was assigned; **D9** = count on Home. **D7** was built as
+recommended (the owner raised no change). **D5** = the borrower is assigned, many at
+once (e.g. 200 borrowers: 50 / 90 / 60 to three employees). D1, D2, D3 decided as recommended (25 Dec 2026). D8 is still open.
+
+| # | Question | Recommended | Other options | Needed before |
+|---|---|---|---|---|
+| D1 | How does a collection reach the loan? | **Request → lender approves → loan updated.** Approve means "I have got this money". | (b) Saved at once, lender checks at day end: faster, but wrong entries touch the loan. (c) No approval for trusted employees: can be added later as a switch per employee. | Feature 4 |
+| D2 | What does the borrower get on the spot? | A **collection receipt** `C-0001`, marked "Subject to confirmation". After approval the usual `R-0001` exists on the lender's side. | Only one receipt, after approval: the borrower pays and gets nothing in hand. | Feature 4 |
+| D3 | What is on the employee's receipt? | Lender, borrower, loan no., amount, date, EMI or Penalty, cash / UPI, employee name. **No** interest, principal, split or total left. | Also print the total left on the loan. | Feature 4 |
+| D4 | What does an employee see on a loan? | EMI amount, due date, late EMIs, days late, penalty due, their own collections. **Never** interest, principal, profit, charges, Aadhaar, PAN. | Total left as well. | Feature 3 |
+| D5 | Is a borrower assigned, or a loan? | **Borrower** (all their loans go along). One employee at a time. | Per loan. | Feature 2 |
+| D6 | "Risk 31–60 days": what is assigned? | The lender opens the bucket, **selects borrowers and assigns them**. They stay with that employee until changed. | A rule: whoever enters 31–60 moves to that employee by itself. Borrowers would change employee as days pass. | Feature 7 |
+| D7 | How does the employee get the login? | App makes a **temporary password**; the lender shares it on WhatsApp; the employee **must set their own** at first login. | Lender types a password. OTP login (needs a paid SMS service). | Feature 1 |
+| D8 | A borrower added by an employee | Saved at once, assigned to that employee, "Added by" shown to the lender. No money is involved. Loans stay lender-only. | Needs approval too. | Feature 8 |
+| D9 | How does the lender learn of a new request? | A **count on Home** and an Approvals page. | Phone notification (Firebase): a separate piece of work. | Feature 5 |
+
+## 4. How it works
+
+**Collection**
+
+```
+Employee collects ──> PENDING ──approve──> APPROVED  (payment saved, R-0001, loan updated)
+                        │  └────reject───> REJECTED  (reason required, loan untouched)
+                        └──employee cancels──> CANCELLED (only while pending)
+Approved payment undone by the lender ──> shown as UNDONE
+```
+
+Rules:
+1. A pending request changes **nothing** on the loan, the dashboard or any report.
+2. Approving writes the payment and marks the request in **one** database transaction. A double tap
+   or two phones can never create two payments.
+3. The payment keeps the **collection date**, not the approval date.
+4. Oldest first per loan. If a request can no longer be saved (e.g. the lender recorded a later
+   payment), the lender sees why; the request stays pending so it can be rejected or resolved.
+5. Pending requests of the loan count against what is due, so two cannot add up to too much.
+6. While a loan has pending requests it cannot be settled, cancelled or corrected; the message says
+   why. If the lender collects directly, the app warns that a request is waiting (double entry).
+7. The same request sent twice (weak network) is saved once (`Idempotency-Key`, as payments do).
+8. Mistakes are rejected and entered again; amounts are never edited.
+
+**Access**
+
+| | Lender | Employee |
+|---|---|---|
+| All existing routes | Yes | **Refused (403)**, except own profile, change password, logout |
+| `/employees…`, `/collection-requests…` | Yes | Refused |
+| `/staff/…` | Refused | Yes: only assigned borrowers and features switched on |
+
+- Employee answers are built from an **allow-list** on the server. Interest and principal are never
+  sent to the phone, so they are not merely hidden on the screen.
+- A borrower not assigned to the employee answers 404, as another lender's borrower does today.
+- Feature switches per employee: **Overview, Collect payment, Overdue / risk, Add borrower**. Checked
+  on the server on every call.
+
+**Data (only additions; no change to old records)**
+
+| Where | New |
+|---|---|
+| `users` | role `employee`, `ownerId`, `designation`, `address`, `joinedOn`, `permissions`, `mustChangePassword` |
+| `borrowers` | `collectorId`, `addedBy` |
+| `collection_requests` (new) | owner, employee, borrower, loan, amount, date, mode, purpose, note, receipt `C-0001`, status, reason, decided at, payment id |
+| `transactions` | `collectedBy` (employee id and name); empty = the lender |
+
+## 5. Phases and features
+
+Every feature: backend + tests → app + tests → full suites → owner checks on the phone → sign-off →
+next one. One commit per feature, only when the owner says so.
+
+### Phase 1 — Employees exist and see only their work
+**Exit gate:** an employee logs in on a second phone and sees exactly the assigned borrowers; no
+lender data can be opened with an employee login.
+
+**Feature 1 — Add employee and login** (needs D7)
+- [x] 1.1 Backend: role `employee`; lender-only check on every existing route.
+- [x] 1.2 Backend: add, list, view, edit, disable / enable an employee; reset password. Fields: name,
+      mobile (login id), designation, address, joining date.
+- [x] 1.3 Backend: first login must change the password; every other call is refused until then.
+- [x] 1.4 App: Employees list, add / edit form, share login on WhatsApp, reset, disable.
+- [x] 1.5 App: login opens the employee home or the lender home by role.
+- Tests: employee gets 403 on **every** lender route (added to the all-routes sweep test); lender B
+  cannot see or change lender A's employee; mobile already used; disabled employee is out at once; a
+  disabled lender's employees are out too; password never in a list, log or later answer; an account
+  saved by an older app version still opens as lender.
+- [ ] 1.6 Phone check (owner): add 2 employees → share → log in on another phone → change password → disable → the
+  other phone is logged out.
+
+**Feature 2 — Assign borrowers and features** (needs D5)
+- [x] 2.1 Backend: assign / move / remove borrowers (one or many); feature switches per employee.
+- [x] 2.2 App: "Assign borrowers" with search and multi-select; employee shown on the borrower;
+      switches on the employee page.
+- Tests: only own borrowers and own employees; moving takes effect at once; disabling an employee
+  with borrowers warns and shows them as not assigned to an active person; dealer "Assigned to" unchanged.
+- [ ] 2.3 Phone check (owner): "Select first…" 50 and assign; assign 3 borrowers, move 1 to another employee, look at both phones.
+
+**Feature 3 — Employee home** (needs D4)
+- [x] 3.1 Backend `/staff`: overview (borrowers, due today, late, collected today), borrower list and
+      details, dues.
+- [x] 3.2 App: employee home, My borrowers, borrower page with a call button, Account.
+- Tests: no `interest`, `principal`, Aadhaar or PAN key anywhere in any `/staff` answer (whole answer
+  searched); amounts equal the lender's screens; a feature switched off answers 403 and its tile is
+  gone; no borrowers yet = a clear empty page.
+- Phone check: same borrower on both phones, same EMI and days late.
+
+### Phase 2 — Collect, receipt, approve
+**Exit gate:** a week's test collections on the test account; the loan moves only on approval and
+the totals match to the rupee.
+
+**Feature 4 — Employee collects, receipt** (needs D1, D2, D3)
+- [x] 4.1 Backend: collection request, `C-0001` numbers, cancel while pending, rules 1, 5, 6, 7.
+- [x] 4.2 App: collect sheet, receipt PDF and WhatsApp text, My collections with status.
+- Tests: loan, dashboard and reports unchanged while pending; double tap; more than due counting
+  pending; future date; borrower moved away in between; closed loan; receipt PDF and text have no
+  interest, principal or total left.
+- Phone check: collect cash → share receipt → the lender's loan has not moved.
+
+**Feature 5 — Approvals for the lender** (needs D9)
+- [ ] 5.1 Backend: list with filters, approve, reject with a reason, count for Home, `collectedBy` on
+      the payment, rules 2, 3, 4.
+- [ ] 5.2 App: Home count, Approvals page (by employee), approve / reject, warning on direct collect.
+- Tests: approving equals the same payment made by the lender (split, balance, receipt); two approvals
+  at the same moment = one payment; approve and reject at the same moment = one wins; a failure in
+  the middle leaves both the loan and the request unchanged; late approval adds no penalty; undo
+  shows on the request; wrong order gives a clear message.
+- Phone check: approve one, reject one; the employee's phone shows both results.
+
+### Phase 3 — Reports, risk, add borrower
+**Exit gate:** employee totals equal the lender's collection report for the same dates.
+
+**Feature 6 — Who collected how much**
+- [ ] 6.1 Backend: per employee and dates: approved, pending, rejected, cash / UPI / bank, count;
+      collections by the lender as their own row.
+- [ ] 6.2 App: Collection by employee, details per employee, PDF and Excel.
+- Tests: sum of all rows = the existing collection report; undone payments left out; a disabled
+  employee still shows in old dates; a moved borrower keeps old collections with the old employee.
+
+**Feature 7 — Assign by risk (days late)** (needs D6)
+- [ ] 7.1 Backend: employee filter on PAR; assign the selected borrowers of a bucket.
+- [ ] 7.2 App: Risk → a bucket → select → Assign; employee sees their own late list by bucket.
+- Tests: bucket edges 30 / 31 / 60 / 61; a borrower with two loans in two buckets; the employee's
+  risk view has no loan book, balance or percent.
+
+**Feature 8 — Employee adds a borrower** (needs D8)
+- [ ] 8.1 Backend: add (if switched on), assigned to that employee, `addedBy`.
+- [ ] 8.2 App: the borrower form for an employee; "Added by" on the lender's borrower page.
+- Tests: duplicate or deleted borrower gives a plain message **without** that person's details;
+  an employee cannot edit, delete or give a loan.
+
+### Later (not in this work)
+Phone notifications, no-approval switch for trusted employees, cash hand-over register, employee
+location or photo at collection, salary or commission, automatic moving by days late.
+
+## 6. Risks to production and how they are held
+
+| Risk | Held by |
+|---|---|
+| The role check locks the lender out | Existing 825 tests all run as a lender; accounts without a role count as `owner` |
+| Approval touches the payment code | Lender payments keep the same path; existing payment tests must pass **unchanged** |
+| An employee reaches lender data | Refused by default; the sweep test fails if a new route is not listed |
+| New APK with the old server | **Backend first, then the APK** |
+| Old APK with an employee login | Every page is refused by the server; employees need the new APK |
+| Free Render server wakes slowly | Same 60 s wait as today; retry is safe (rule 7) |
+
+**Rollback:** redeploy the previous backend on Render and reinstall the previous APK. New fields are
+extra and old code ignores them. Two points:
+- The old backend has no role check, so **disable all employees before rolling back**.
+- Pending requests are not visible in the old version: decide them before rolling back.
+
+Take a database backup (`npm run backup`) before each deploy. Tests use the in-memory database only.
+
+## 7. Files (main ones)
+
+- Backend, new: `modules/employees/`, `modules/staff/`, `modules/collection_requests/`, a role
+  middleware, one test file per feature.
+- Backend, changed: `roles.js`, `auth.middleware.js`, `user.model.js`, `auth.service.js`, every
+  `*.routes.js` (one line each), `borrower.model.js`, `transaction.model.js`, `payment.service.js`,
+  `par.service.js`, `tests/isolation_sweep.test.js`.
+- App, new: `lib/features/employees/`, `lib/features/staff/`, `lib/features/approvals/`.
+- App, changed: `user_model.dart`, `app_routes.dart`, `main.dart`, `api_end_point.dart`,
+  `dashboard_page.dart`, borrower profile, PAR page, collect sheet.
+
+## 8. Sign-off (who / date / notes)
+
+- Plan and decisions D1–D9: ___ / ___ / ___
+- Feature 1: ___ / ___ / ___
+- Feature 2: ___ / ___ / ___
+- Feature 3: ___ / ___ / ___ · **Phase 1 gate:** ___
+- Feature 4: ___ / ___ / ___
+- Feature 5: ___ / ___ / ___ · **Phase 2 gate:** ___
+- Feature 6: ___ / ___ / ___
+- Feature 7: ___ / ___ / ___
+- Feature 8: ___ / ___ / ___ · **Phase 3 gate:** ___
+
+## 9. Change log
+
+- 25 Dec 2026: tracker created from the client's message; code checked read-only; baseline tests
+  green (backend 825, app 427). No code changed.
+- 25 Dec 2026: owner answered D4, D6, D9. To confirm before Feature 7: assign borrowers picked from a
+  bucket (as planned) or the whole bucket at once.
+- 25 Dec 2026: **Feature 1 built.** Backend: role `employee`, `requireOwner` on every lender route,
+  `/employees` routes, temporary password; `tests/employees.test.js` (12) and one more test in the
+  all-routes sweep. App: Employees tile and page, share login, first-login password page, an empty
+  employee home (filled in Feature 3); `test/employees_test.dart` (9).
+  With the role check taken off one router the sweep test fails, as it should.
+  Notes: employees are turned off, never deleted (their collections must keep the name). An employee
+  cannot change their own name (it goes on receipts). One mobile number = one account in the whole app,
+  so a lender's number, or another lender's employee, cannot be added.
+- 25 Dec 2026: owner explained Feature 2 (D5): 200 borrowers, 50 to one employee, 90 to the second, 60
+  to the third. **Feature 2 built.** Backend: `borrowers.collectorId`, `POST /employees/assign` (up to
+  500 a call, moves or takes back, kept in the borrower's history), counts per employee and "not
+  assigned", feature switches (`permissions`); `tests/employee_assign.test.js` (8). App: Assign
+  borrowers page (search, Not assigned / With them / All others, Select all, Select first N), switches in
+  the employee form, "Collected by" on the borrower's page; `test/employee_assign_test.dart` (9).
+  Notes: the switches are saved and sent to the employee now, and take effect from Feature 3. An
+  employee whose login is off keeps their borrowers until the lender moves them, but gets no new ones.
+- 25 Dec 2026: D4 decided by the owner: the total left is not shown to an employee. **Feature 3 built.**
+  Backend: `/staff/home`, `/staff/borrowers` (all / today / overdue), `/staff/borrowers/:id`, only the
+  employee's own borrowers, answers built from an allowed list; `tests/staff.test.js` (7). App: employee
+  home, My borrowers / Due today / Overdue, borrower page with Call; `test/staff_test.dart` (7). New
+  package `url_launcher` for the call button. Backend 853, app 452 (1 skipped), analyzer clean.
+  Fixed on the way: the home crashed on opening (the loader read the page's messenger too early).
+  Notes: "collected today" is not on the home yet; it comes with Feature 4, when employees can collect.
+  The number of EMIs left is not sent, as it would give away the total. On a byaj-only or one-time loan
+  the due amount is itself the byaj / the full due. Overdue switched off hides that list only: a
+  borrower's own page still shows late EMIs.
+- 25 Dec 2026: owner said yes to D1, D2, D3. **Feature 4 built.** Backend: `collection_requests`,
+  `POST /staff/loans/:id/collections`, own list, cancel while pending, `C-0001` numbers; settle, cancel
+  and correct are refused while a collection waits; `tests/staff_collect.test.js` (8). App: Collect on
+  the borrower's page, receipt as PDF and text, My collections, "Collected today" on the home;
+  `test/staff_collect_test.dart` (12). Backend 861, app 464 (1 skipped), analyzer clean.
+  Notes: when an amount is too much the employee is told so, not how much is left. Money waiting on a
+  loan is shown to whoever the borrower is assigned to, so nobody collects twice; it is not taken off
+  the amounts due. An employee can still see and cancel their own after the borrower is moved or Collect
+  payment is switched off. On loans that are not EMI loans the receipt says "Loan payment". If the
+  lender takes a later payment, or closes the loan with one, a waiting collection can no longer be
+  approved: Feature 5 must warn and explain (rules 4 and 6).

@@ -1,5 +1,6 @@
 const ApiError = require('../../utils/ApiError');
 const userRepository = require('./user.repository');
+const { ROLES, permissionsOf } = require('../../constants/roles');
 
 /** The only shape of a user the API ever returns (no password hash, no sessions). */
 function toPublicUser(user) {
@@ -10,6 +11,13 @@ function toPublicUser(user) {
     businessName: user.businessName ?? null,
     role: user.role,
     createdAt: user.createdAt,
+    ...(user.role === ROLES.EMPLOYEE
+      ? {
+          designation: user.designation ?? null,
+          mustChangePassword: Boolean(user.mustChangePassword),
+          permissions: permissionsOf(user),
+        }
+      : {}),
   };
 }
 

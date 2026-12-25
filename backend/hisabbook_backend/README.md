@@ -38,6 +38,14 @@ The server refuses to start if a setting is missing or invalid.
 | POST | `/auth/logout` | `refreshToken` | ends this device's session |
 | GET | `/auth/me` | | current user |
 | GET / PATCH | `/users/me` | `name?, businessName?` | profile |
+| GET / POST | `/employees` | `name, mobile, designation?, address?, joinedOn?, permissions?` | lender only; POST answers with the temporary password (shown once) |
+| POST | `/employees/assign` | `borrowerIds[], employeeId` (null = nobody) | borrowers with all their loans; moves them from another employee |
+| GET | `/staff/home`, `/staff/borrowers?view=all\|today\|overdue`, `/staff/borrowers/:id` | | employee only: assigned borrowers, EMIs due and late; never interest, principal or the total left |
+| POST | `/staff/loans/:loanId/collections` | `amount, date?, mode, purpose?, note?`, header `Idempotency-Key` | employee only: money collected, receipt `C-0001`; waits for the lender, the loan does not change |
+| GET | `/staff/collections?status=&before=` | | the employee's own collections, newest first |
+| POST | `/staff/collections/:id/cancel` | | only while pending |
+| GET / PATCH | `/employees/:id` | any of the fields above (null removes) | |
+| POST | `/employees/:id/disable`, `/enable`, `/reset-password` | | disable and reset log the employee out everywhere |
 
 Mobile: 10 digits starting 6–9 (`+91` / spaces are cleaned). Password: 8–72 characters.
 Login and register are limited to 20 tries per 15 minutes per IP.

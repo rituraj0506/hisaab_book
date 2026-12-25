@@ -146,4 +146,4 @@ async function listDues(ownerId, { mode = MODE.COLLECT, from, to, search, limit 
   };
 }
 
-module.exports = { MODE, listDues };
+module.exports = { MODE, listDues, duesOf };

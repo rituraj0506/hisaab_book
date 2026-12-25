@@ -17,17 +17,8 @@ class BorrowersState extends Equatable {
 
   /// All borrowers, narrowed only by the search box.
   List<BorrowerModel> get visible {
-    final q = query.trim().toLowerCase();
-    if (q.isEmpty) return all;
-    return all
-        .where(
-          (b) =>
-              b.name.toLowerCase().contains(q) ||
-              b.mobile.contains(q) ||
-              b.village.toLowerCase().contains(q) ||
-              b.matchesNumber(q),
-        )
-        .toList();
+    if (query.trim().isEmpty) return all;
+    return all.where((b) => b.matches(query)).toList();
   }
 
   BorrowersState copyWith({

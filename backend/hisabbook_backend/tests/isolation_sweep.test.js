@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
-const { startDb, stopDb, clearDb, api, registerOwner, createBorrower } = require('./helpers');
+const { startDb, stopDb, clearDb, api, registerOwner, createBorrower, createEmployee } = require('./helpers');
 const { todayInIndia } = require('../src/modules/loans/loan.validation');
 const { addDays } = require('../src/modules/loans/engine');
 
@@ -63,6 +63,20 @@ const ROUTES = [
   ['GET', '/reports/par'],
   ['GET', `/reports/statement?type=collection&from=${addDays(TODAY, -60)}&to=${TODAY}`],
   ['GET', '/reports/monthly'],
+  ['POST', '/employees', () => ({ name: 'New Employee', mobile: '9000000456' })],
+  ['GET', '/employees'],
+  ['POST', '/employees/assign', (a) => ({ borrowerIds: [a.borrowerId], employeeId: null })],
+  ['GET', '/staff/home'],
+  ['GET', '/staff/borrowers'],
+  ['GET', '/staff/borrowers/:borrowerId'],
+  ['POST', '/staff/loans/:loanId/collections', () => ({ amount: 100, mode: 'cash' })],
+  ['GET', '/staff/collections'],
+  ['POST', '/staff/collections/:requestId/cancel', () => ({})],
+  ['GET', '/employees/:employeeId'],
+  ['PATCH', '/employees/:employeeId', () => ({ name: 'Hacked' })],
+  ['POST', '/employees/:employeeId/disable', () => ({})],
+  ['POST', '/employees/:employeeId/enable', () => ({})],
+  ['POST', '/employees/:employeeId/reset-password', () => ({})],
 ];
 
 const emi = (borrowerId) => ({
@@ -96,7 +110,9 @@ const fill = (p, ids) => p
   .replace(':deletedBorrowerId', ids.deletedBorrowerId)
   .replace(':borrowerId', ids.borrowerId)
   .replace(':loanId', ids.loanId)
-  .replace(':paymentId', ids.paymentId);
+  .replace(':paymentId', ids.paymentId)
+  .replace(':employeeId', ids.employeeId)
+  .replace(':requestId', new mongoose.Types.ObjectId().toString());
 
 function call(method, url, token, body) {
   let req = api()[method.toLowerCase()](`/api/v1${url}`);
@@ -108,8 +124,8 @@ function call(method, url, token, body) {
 /** Everything of lender A in the database, to prove nothing changed. */
 async function snapshot(ownerId) {
   const out = {};
-  for (const name of ['borrowers', 'loans', 'transactions', 'users']) {
-    const filter = name === 'users' ? { _id: new mongoose.Types.ObjectId(ownerId) } : { ownerId: new mongoose.Types.ObjectId(ownerId) };
+  for (const name of ['borrowers', 'loans', 'transactions', 'users', 'collection_requests']) {
+    const filter = name === 'users' ? { $or: [{ _id: new mongoose.Types.ObjectId(ownerId) }, { ownerId: new mongoose.Types.ObjectId(ownerId) }] } : { ownerId: new mongoose.Types.ObjectId(ownerId) };
     const docs = await mongoose.connection.db.collection(name).find(filter).sort({ _id: 1 }).toArray();
     out[name] = JSON.stringify(docs.map(({ refreshSessions, lastLoginAt, ...d }) => d));
   }
@@ -122,7 +138,7 @@ test('the list above has every route in the code (add new routes here)', () => {
 });
 
 test('without login: 401 on every route except register / login / refresh / logout', async () => {
-  const ids = { borrowerId: new mongoose.Types.ObjectId().toString(), deletedBorrowerId: new mongoose.Types.ObjectId().toString(), loanId: new mongoose.Types.ObjectId().toString(), paymentId: new mongoose.Types.ObjectId().toString() };
+  const ids = { borrowerId: new mongoose.Types.ObjectId().toString(), deletedBorrowerId: new mongoose.Types.ObjectId().toString(), loanId: new mongoose.Types.ObjectId().toString(), paymentId: new mongoose.Types.ObjectId().toString(), employeeId: new mongoose.Types.ObjectId().toString() };
   for (const [method, p, body] of ROUTES) {
     const key = `${method} ${p.split('?')[0]}`;
     if (PUBLIC.has(key)) continue;
@@ -144,8 +160,9 @@ test("lender B with lender A's ids: 404 everywhere, never A's data, A unchanged"
     await api().post(`/api/v1/loans/${l.id}/cancel`).set('Authorization', a.auth).send({ reason: 'Wrong loan' });
   });
   await api().delete(`/api/v1/borrowers/${gone.id}`).set('Authorization', a.auth);
-  const ids = { borrowerId: borrower.id, deletedBorrowerId: gone.id, loanId: loan.id, paymentId: payRes.body.data.payment.id };
-  const secrets = ['Secretname', '9123499999', '9123488888', 'SECRETA-1', borrower.id, loan.id, gone.id];
+  const employee = await createEmployee(a, { name: 'Worker Secretname', mobile: '9123477777' });
+  const ids = { borrowerId: borrower.id, deletedBorrowerId: gone.id, loanId: loan.id, paymentId: payRes.body.data.payment.id, employeeId: employee.id };
+  const secrets = ['9123477777', employee.id, 'Secretname', '9123499999', '9123488888', 'SECRETA-1', borrower.id, loan.id, gone.id];
 
   // Lender B has a borrower of their own, so lists are not simply empty.
   const b = await registerOwner({ name: 'Lender B' });
@@ -155,10 +172,12 @@ test("lender B with lender A's ids: 404 everywhere, never A's data, A unchanged"
   for (const [method, p, body] of ROUTES) {
     const key = `${method} ${p.split('?')[0]}`;
     if (PUBLIC.has(key)) continue;
-    const hasId = /:(\w*[bB]orrowerId|loanId|paymentId)/.test(p);
+    const hasId = /:(\w*[bB]orrowerId|loanId|paymentId|employeeId)/.test(p);
     // Body routes that take a borrower in the body use A's borrower too.
     const res = await call(method, fill(p, ids), b.auth, body?.({ borrowerId: borrower.id }));
-    if (hasId || key === 'POST /loans' || key === 'POST /loans/preview') {
+    if (p.startsWith('/staff')) {
+      expect([key, res.status, res.body.code]).toEqual([key, 403, 'STAFF_ONLY']);
+    } else if (hasId || key === 'POST /loans' || key === 'POST /loans/preview' || key === 'POST /employees/assign') {
       expect([key, res.status]).toEqual([key, 404]);
     } else {
       expect([key, res.status < 500]).toEqual([key, true]);
@@ -169,4 +188,25 @@ test("lender B with lender A's ids: 404 everywhere, never A's data, A unchanged"
 
   expect(await snapshot(a.user.id)).toEqual(before);
   expect(bBorrower).toBeTruthy();
+}, 180000);
+
+test("an employee login: 403 on every lender route, even with their own lender's ids; nothing changes", async () => {
+  const a = await registerOwner({ name: 'Lender A' });
+  const borrower = await createBorrower(a, { name: 'Zorawar Secretname' });
+  const loan = (await api().post('/api/v1/loans').set('Authorization', a.auth).send(emi(borrower.id))).body.data.loan;
+  const payment = (await api().post(`/api/v1/loans/${loan.id}/payments`).set('Authorization', a.auth).send({ amount: 500, mode: 'cash' })).body.data.payment;
+  const employee = await createEmployee(a);
+  const ids = { borrowerId: borrower.id, deletedBorrowerId: borrower.id, loanId: loan.id, paymentId: payment.id, employeeId: employee.id };
+  // What an employee may use of the routes above; everything else must refuse.
+  const allowed = new Set(['GET /auth/me', 'POST /auth/change-password', 'GET /users/me']);
+  const before = await snapshot(a.user.id);
+
+  for (const [method, p, body] of ROUTES) {
+    const key = `${method} ${p.split('?')[0]}`;
+    if (PUBLIC.has(key) || allowed.has(key) || p.startsWith('/staff')) continue; // /staff: staff.test.js
+    const res = await call(method, fill(p, ids), employee.auth, body?.(ids));
+    expect([key, res.status, res.body.code]).toEqual([key, 403, 'OWNER_ONLY']);
+    expect(res.body.data).toBeUndefined();
+  }
+  expect(await snapshot(a.user.id)).toEqual(before);
 }, 180000);

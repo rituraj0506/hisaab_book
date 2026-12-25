@@ -12,7 +12,6 @@ class ApiEndPoint {
   //   defaultValue: 'http://192.168.10.140:5000/api/v1',
   // );
 
-
   // static const String baseUrl = String.fromEnvironment(
   //   'BASE_URL',
   //   defaultValue: 'https://hisaab-book-cs0p.onrender.com/api/v1',
@@ -77,6 +76,25 @@ class ApiEndPoint {
   // Collections (late / due today / coming up)
   static const String collections = '/collections';
   static const String collectionDues = '/collections/dues';
+
+  // Employees (the lender's side)
+  static const String employees = '/employees';
+  static const String employeesAssign = '/employees/assign';
+  static String employee(String id) => '/employees/$id';
+  static String employeeDisable(String id) => '/employees/$id/disable';
+  static String employeeEnable(String id) => '/employees/$id/enable';
+  static String employeeResetPassword(String id) =>
+      '/employees/$id/reset-password';
+
+  // The employee's own side
+  static const String staffHome = '/staff/home';
+  static const String staffBorrowers = '/staff/borrowers';
+  static String staffBorrower(String id) => '/staff/borrowers/$id';
+  static String staffCollect(String loanId) =>
+      '/staff/loans/$loanId/collections';
+  static const String staffCollections = '/staff/collections';
+  static String staffCollectionCancel(String id) =>
+      '/staff/collections/$id/cancel';
 
   // Reports
   static const String reportKamai = '/reports/kamai';
