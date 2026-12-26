@@ -94,19 +94,34 @@ class ReportsRepositoryImpl implements ReportsRepository {
     final body = await _client.get<Map<String, dynamic>>(
       ApiEndPoint.reportStatement,
       query: {
-        'type': type.api,
-        if ((type.needsRange || type.timeOptional) &&
-            from != null &&
-            to != null) ...{
-          'from': LoanDraft.ymd(from),
-          'to': LoanDraft.ymd(to),
-        },
-        if (type.hasScope) 'scope': allLoans ? 'all' : 'open',
+        ...statementQuery(type, from, to, allLoans, show),
         'assignedTo': ?assignedTo,
-        if (type == ReportType.expected && show != ExpectedShow.all)
-          'show': show.name,
       },
     );
+    return readStatement(body);
+  }
+
+  /// Shared with the employee's reports (StaffRepositoryImpl).
+  static Map<String, dynamic> statementQuery(
+    ReportType type,
+    DateTime? from,
+    DateTime? to,
+    bool allLoans,
+    ExpectedShow show,
+  ) => {
+    'type': type.api,
+    if ((type.needsRange || type.timeOptional) &&
+        from != null &&
+        to != null) ...{
+      'from': LoanDraft.ymd(from),
+      'to': LoanDraft.ymd(to),
+    },
+    if (type.hasScope) 'scope': allLoans ? 'all' : 'open',
+    if (type == ReportType.expected && show != ExpectedShow.all)
+      'show': show.name,
+  };
+
+  static ReportStatement readStatement(Map<String, dynamic> body) {
     final data = body['data'] as Map<String, dynamic>? ?? const {};
     final statement = data['statement'];
     if (statement is! Map<String, dynamic>) {

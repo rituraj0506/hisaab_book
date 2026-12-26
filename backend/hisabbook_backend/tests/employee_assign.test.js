@@ -133,7 +133,7 @@ test("the dealer on a loan (\"Assigned to\") is a different thing and does not c
 test('feature switches: starting values, change one, the employee gets them', async () => {
   const owner = await registerOwner();
   const e = await createEmployee(owner);
-  const start = { overview: true, collectPayment: true, overdue: true, addBorrower: false };
+  const start = { overview: true, collectPayment: true, overdue: true, addBorrower: false, downloadReports: false };
   expect((await as(owner, 'get', `/employees/${e.id}`)).body.data.employee.permissions).toEqual(start);
 
   const res = await as(owner, 'patch', `/employees/${e.id}`, { permissions: { addBorrower: true, profit: true } });

@@ -180,6 +180,7 @@ void main() {
           'collectPayment': true,
           'overdue': true,
           'addBorrower': true, // switched on above
+          'downloadReports': false,
         },
       });
       expect(find.text('Login for Suresh Kumar'), findsOneWidget);
@@ -241,12 +242,12 @@ void main() {
       await tester.tap(find.text('Add employee'));
       await tester.pumpAndSettle();
       expect(find.text('Employee name'), findsOneWidget);
-      expect(find.text('3 of 4 features on'), findsOneWidget);
+      expect(find.text('3 of 5 features on'), findsOneWidget);
       await tapLow(tester, find.text('Field officer'));
       await tapLow(tester, find.byKey(const Key('permission-overdue')));
       await tester.pumpAndSettle();
       expect(find.text('+91 ·····  ·  Field officer'), findsOneWidget);
-      expect(find.text('2 of 4 features on'), findsOneWidget);
+      expect(find.text('2 of 5 features on'), findsOneWidget);
 
       await tapLow(tester, find.byTooltip('Back'));
       await tester.pumpAndSettle();
@@ -294,6 +295,7 @@ void main() {
           'collectPayment': true,
           'overdue': true,
           'addBorrower': false,
+          'downloadReports': false,
         },
       });
     });

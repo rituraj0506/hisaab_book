@@ -15,6 +15,7 @@ import '../../../employees/data/models/employee_model.dart'
 import '../../../employees/presentation/widgets/popup_card.dart'
     show EmployeeAvatar;
 import '../../../loans/presentation/widgets/loan_form_widgets.dart' show inr;
+import '../../../reports/presentation/pages/report_pdf_page.dart';
 import '../../data/models/staff_models.dart';
 import '../../domain/staff_repository.dart';
 import '../widgets/staff_loader.dart';
@@ -84,6 +85,21 @@ class _StaffHomePageState extends State<StaffHomePage> {
           backgroundColor: AppColors.success,
         ),
       );
+  }
+
+  /// The lender's own page, with the employee's reports.
+  Future<void> _openReports() {
+    final user = context.read<AuthCubit>().state.user;
+    final staff = context.read<StaffRepository>();
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReportPdfPage.staff(
+          lender: user?.name ?? 'AK Finance',
+          lenderMobile: user?.mobile,
+          staffStatement: staff.statement,
+        ),
+      ),
+    );
   }
 
   @override
@@ -185,6 +201,13 @@ class _StaffHomePageState extends State<StaffHomePage> {
                 icon: Icons.person_add_alt_1_rounded,
                 color: const Color(0xFF7C3AED),
                 onTap: () => _open(_addBorrower()),
+              ),
+            if (home.can(EmployeePermission.downloadReports))
+              FeatureItem(
+                label: 'Download reports',
+                icon: Icons.download_rounded,
+                color: const Color(0xFF4F46E5),
+                onTap: () => _open(_openReports()),
               ),
           ],
         ),

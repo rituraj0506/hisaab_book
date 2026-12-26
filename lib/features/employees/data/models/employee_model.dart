@@ -5,7 +5,11 @@ enum EmployeePermission {
   overview('Overview', 'Totals of their own borrowers on their home'),
   collectPayment('Collect payment', 'Collect money and give a receipt'),
   overdue('Overdue', 'Late EMIs of their own borrowers'),
-  addBorrower('Add borrower', 'Add a new borrower (never a loan)');
+  addBorrower('Add borrower', 'Add a new borrower (never a loan)'),
+  downloadReports(
+    'Download reports',
+    'Expected, overdue and penalty of their own borrowers',
+  );
 
   const EmployeePermission(this.label, this.hint);
 

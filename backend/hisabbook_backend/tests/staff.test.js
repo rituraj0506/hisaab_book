@@ -127,7 +127,7 @@ test('switched off: refused by the server at once, home says which are on', asyn
   await as(owner, 'patch', `/employees/${e.id}`, { permissions: { overview: false, overdue: false, collectPayment: false } });
   const { home } = await data(e, '/staff/home');
   expect(home.overview).toBeNull();
-  expect(home.permissions).toEqual({ overview: false, collectPayment: false, overdue: false, addBorrower: false });
+  expect(home.permissions).toEqual({ overview: false, collectPayment: false, overdue: false, addBorrower: false, downloadReports: false });
   for (const view of ['today', 'overdue']) {
     const res = await as(e, 'get', `/staff/borrowers?view=${view}`);
     expect([res.status, res.body.code]).toEqual([403, 'FEATURE_OFF']);

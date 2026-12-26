@@ -677,6 +677,10 @@ class _PermissionTile extends StatelessWidget {
         Icons.person_add_alt_1_rounded,
         const Color(0xFF7C3AED),
       ),
+      EmployeePermission.downloadReports => (
+        Icons.download_rounded,
+        const Color(0xFF4F46E5),
+      ),
     };
     final radius = BorderRadius.circular(14);
     return Padding(

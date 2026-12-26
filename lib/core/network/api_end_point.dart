@@ -98,6 +98,7 @@ class ApiEndPoint {
   static String staffBorrower(String id) => '/staff/borrowers/$id';
   static String staffCollect(String loanId) =>
       '/staff/loans/$loanId/collections';
+  static const String staffReports = '/staff/reports';
   static const String staffCollections = '/staff/collections';
   static String staffCollectionCancel(String id) =>
       '/staff/collections/$id/cancel';

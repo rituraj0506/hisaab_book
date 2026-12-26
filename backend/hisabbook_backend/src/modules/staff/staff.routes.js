@@ -12,6 +12,8 @@ const { idempotencyKey } = require('../loans/loan.validation');
 const { REQUEST_STATUS } = require('../collection_requests/collection_request.model');
 const { createRequest, listOwn, cancelOwn } = require('../collection_requests/collection_request.service');
 const { VIEW, getHome, listBorrowers, getBorrower, addBorrower } = require('./staff.service');
+const { statementQueryFor } = require('../reports/report.validation');
+const { STAFF_REPORTS, getStaffReport } = require('./staff_report.service');
 
 const borrowersQuery = z.object({
   view: z.enum(Object.values(VIEW), { error: 'Choose all, today or overdue' }).default(VIEW.ALL),
@@ -21,6 +23,7 @@ const collectionsQuery = z.object({
   status: z.enum(Object.values(REQUEST_STATUS), { error: 'Choose pending, approved, rejected, cancelled or undone' }).optional(),
   before: objectId('collection id').optional(),
 });
+const reportQuery = statementQueryFor(STAFF_REPORTS, 'Choose expected, overdue or penalty');
 const requestParams = z.object({ requestId: objectId('collection id') });
 
 // The feature an employee needs for a list (their own borrowers: always).
@@ -87,6 +90,16 @@ router.post(
   validate({ params: requestParams }),
   asyncHandler(async (req, res) =>
     ApiResponse.ok(res, await cancelOwn(req.user, req.valid.params.requestId), 'Collection cancelled')),
+);
+
+// Expected repayments, overdue and penalty of their own borrowers (Feature 9).
+router.get(
+  '/reports',
+  validate({ query: reportQuery }),
+  asyncHandler(async (req, res) => {
+    assertAllowed(req.user, 'downloadReports');
+    return ApiResponse.ok(res, { statement: await getStaffReport(req.user, req.valid.query) });
+  }),
 );
 
 module.exports = router;

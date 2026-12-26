@@ -15,6 +15,7 @@ const DEFAULT_PERMISSIONS = Object.freeze({
   collectPayment: true,
   overdue: true,
   addBorrower: false,
+  downloadReports: false,
 });
 
 /** An employee's switches (only the known ones); one never set has its starting value. */

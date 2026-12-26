@@ -50,6 +50,9 @@ enum ReportType {
 
   const ReportType(this.api, this.title, this.help);
 
+  /// What an employee can download (client, 26 Dec 2026).
+  static const staff = [expected, overdue, penalty];
+
   final String api;
   final String title;
   final String help;

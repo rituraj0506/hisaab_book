@@ -47,11 +47,13 @@ class FeatureGrid extends StatelessWidget {
         padding: EdgeInsets.zero,
         physics: const NeverScrollableScrollPhysics(),
         itemCount: items.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 4,
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          mainAxisExtent: 96,
+          // 96 with normal letters; two lines still fit with large ones.
+          mainAxisExtent:
+              68.4 + MediaQuery.textScalerOf(context).scale(11.5) * 1.2 * 2,
         ),
         itemBuilder: (context, i) => _FeatureTile(item: items[i]),
       ),

@@ -103,6 +103,15 @@ enum ReportRange {
   }
 }
 
+/// Where an employee's report comes from (`StaffRepository.statement`).
+typedef StaffStatement = Future<ReportStatement> Function(
+  ReportType type, {
+  DateTime? from,
+  DateTime? to,
+  bool allLoans,
+  ExpectedShow show,
+});
+
 /// Make a report as a PDF or an Excel file and share it.
 class ReportPdfPage extends StatefulWidget {
   const ReportPdfPage({
@@ -113,7 +122,22 @@ class ReportPdfPage extends StatefulWidget {
     this.share = shareReportWithPhone,
     this.fonts,
     this.today,
-  });
+  }) : staffStatement = null;
+
+  /// The same page for an employee: only [ReportType.staff], of their own
+  /// borrowers, up to the end of this month. [lender] is the employee here.
+  const ReportPdfPage.staff({
+    super.key,
+    required this.lender,
+    this.lenderMobile,
+    required StaffStatement this.staffStatement,
+    this.share = shareReportWithPhone,
+    this.fonts,
+    this.today,
+  }) : initialType = ReportType.expected;
+
+  /// Null on the lender's page.
+  final StaffStatement? staffStatement;
 
   /// Shown at the top of every report.
   final String lender;
@@ -144,6 +168,8 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
       : ReportRange.thisMonth;
   late DateTimeRange _range = ReportRange.thisMonth.range(_today)!;
 
+  bool get _staff => widget.staffStatement != null;
+
   /// Interest / penalty reports: closed loans too.
   bool _allLoans = false;
 
@@ -159,7 +185,7 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
   @override
   void initState() {
     super.initState();
-    _loadDealers();
+    if (!_staff) _loadDealers();
   }
 
   Future<void> _loadDealers() async {
@@ -174,7 +200,10 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
   /// Risk, Profit (owner, 18 Dec 2026) and every statement report can be
   /// narrowed to one dealer.
   bool get _dealerFilter =>
-      _type.isStatement || _type == ReportType.par || _type == ReportType.kamai;
+      !_staff &&
+      (_type.isStatement ||
+          _type == ReportType.par ||
+          _type == ReportType.kamai);
 
   String? get _assignedToLabel => switch (_assignedTo) {
     null => null,
@@ -207,11 +236,17 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
 
   DateTime get _today => widget.today ?? DateTime.now();
 
+  /// The last day an employee may choose, as on the server: every EMI still to
+  /// come would add up to the total left on the loan.
+  DateTime get _lastDay => _staff
+      ? ReportRange.thisMonth.range(_today)!.end
+      : DateTime(_today.year + 5, 12, 31);
+
   Future<void> _pickRange() async {
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2000),
-      lastDate: DateTime(_today.year + 5, 12, 31),
+      lastDate: _lastDay,
       initialDateRange: _range,
     );
     if (picked == null) return;
@@ -232,7 +267,10 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
     }
     setState(() {
       _rangeChoice = r;
-      _range = r.range(_today)!;
+      final range = r.range(_today)!;
+      _range = range.end.isAfter(_lastDay)
+          ? DateTimeRange(start: range.start, end: _lastDay)
+          : range;
     });
   }
 
@@ -246,7 +284,9 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
   }
 
   Future<void> _make() async {
-    final repo = context.read<ReportsRepository>();
+    final staff = widget.staffStatement;
+    // Not used (and not there) for an employee.
+    late final repo = context.read<ReportsRepository>();
     final messenger = ScaffoldMessenger.of(context);
     setState(() {
       _working = true;
@@ -258,7 +298,16 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
         lender: widget.lender,
         lenderMobile: widget.lenderMobile,
         generatedAt: DateTime.now(),
-        statement: _type.isStatement
+        forEmployee: _staff,
+        statement: staff != null
+            ? await staff(
+                _type,
+                from: _dates?.start,
+                to: _dates?.end,
+                allLoans: _allLoans,
+                show: _show,
+              )
+            : _type.isStatement
             ? await repo.statement(
                 _type,
                 from: _dates?.start,
@@ -369,7 +418,15 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
           ),
           const SizedBox(height: 12),
           const FieldLabel('Report'),
-          for (final t in ReportType.values) ...[
+          if (_staff)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Of the borrowers assigned to you.',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              ),
+            ),
+          for (final t in _staff ? ReportType.staff : ReportType.values) ...[
             _TypeTile(
               type: t,
               selected: t == _type,

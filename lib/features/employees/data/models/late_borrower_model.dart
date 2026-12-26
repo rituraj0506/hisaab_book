@@ -66,20 +66,16 @@ class LateSection extends Equatable {
   double get lateAmount =>
       borrowers.fold<int>(0, (t, b) => t + (b.lateAmount * 100).round()) / 100;
 
-  /// Who has them now, most first: "Suresh 12 · Not assigned 5".
-  String get who {
-    final counts = <String?, (String, int)>{};
-    for (final b in borrowers) {
+  /// Who has them now and how many, most first; null = not assigned.
+  List<(BorrowerCollector?, int)> get holders => holdersOf(borrowers);
+
+  static List<(BorrowerCollector?, int)> holdersOf(List<LateBorrower> list) {
+    final counts = <String?, (BorrowerCollector?, int)>{};
+    for (final b in list) {
       final c = b.collector;
-      final name = c == null
-          ? 'Not assigned'
-          : c.active
-          ? c.name
-          : '${c.name} (login off)';
-      counts[c?.id] = (name, (counts[c?.id]?.$2 ?? 0) + 1);
+      counts[c?.id] = (c, (counts[c?.id]?.$2 ?? 0) + 1);
     }
-    final list = counts.values.toList()..sort((a, b) => b.$2.compareTo(a.$2));
-    return list.map((c) => '${c.$1} ${c.$2}').join(' · ');
+    return counts.values.toList()..sort((a, b) => b.$2.compareTo(a.$2));
   }
 
   static List<LateSection> listFromJson(Map<String, dynamic> j) {

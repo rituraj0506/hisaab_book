@@ -4,6 +4,8 @@ import '../../borrowers/data/models/borrower_form_data.dart';
 import '../../loans/data/models/loan_draft.dart' show LoanDraft;
 import '../../payments/data/models/payment_models.dart'
     show PaymentMode, PaymentPurpose;
+import '../../reports/data/models/statement_models.dart';
+import '../../reports/data/reports_repository_impl.dart';
 import '../domain/staff_repository.dart';
 import 'models/staff_models.dart';
 
@@ -107,6 +109,26 @@ class StaffRepositoryImpl implements StaffRepository {
       next: data['next'] as String?,
     );
   }
+
+  @override
+  Future<ReportStatement> statement(
+    ReportType type, {
+    DateTime? from,
+    DateTime? to,
+    bool allLoans = false,
+    ExpectedShow show = ExpectedShow.all,
+  }) async => ReportsRepositoryImpl.readStatement(
+    await _client.get<Map<String, dynamic>>(
+      ApiEndPoint.staffReports,
+      query: ReportsRepositoryImpl.statementQuery(
+        type,
+        from,
+        to,
+        allLoans,
+        show,
+      ),
+    ),
+  );
 
   @override
   Future<StaffCollection> cancelCollection(String id) async =>

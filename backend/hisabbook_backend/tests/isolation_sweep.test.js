@@ -74,6 +74,7 @@ const ROUTES = [
   ['GET', '/staff/borrowers/:borrowerId'],
   ['POST', '/staff/loans/:loanId/collections', () => ({ amount: 100, mode: 'cash' })],
   ['GET', '/staff/collections'],
+  ['GET', '/staff/reports?type=overdue'],
   ['POST', '/staff/collections/:requestId/cancel', () => ({})],
   ['GET', '/collection-requests'],
   ['POST', '/collection-requests/:requestId/approve', () => ({})],

@@ -16,6 +16,7 @@ import 'package:hisabbook/features/employees/data/models/employee_model.dart';
 import 'package:hisabbook/features/employees/domain/employees_repository.dart';
 import 'package:hisabbook/features/employees/presentation/cubits/employees_cubit.dart';
 import 'package:hisabbook/features/employees/presentation/pages/employees_page.dart';
+import 'package:hisabbook/features/employees/presentation/widgets/panel_widgets.dart';
 import 'package:hisabbook/features/employees/presentation/widgets/choose_employee_sheet.dart';
 
 import 'employees_test.dart' show employeeJson, ok;
@@ -190,13 +191,34 @@ void main() {
     await openAssign(tester);
     await tester.enterText(find.byType(TextField), 'rampur');
     await tester.pumpAndSettle();
-    expect(find.byType(CheckboxListTile), findsOneWidget);
+    expect(find.byType(PickCard), findsOneWidget);
     await tap(tester, 'Person b0003');
     await tester.enterText(find.byType(TextField), 'b0005');
     await tester.pumpAndSettle();
     await tap(tester, 'Select all (1)');
     await tap(tester, 'Assign 2 borrowers');
     expect(assigned().single['borrowerIds'], ['b0003', 'b0005']);
+  });
+
+  testWidgets('small phone, large letters: nothing runs off the screen', (
+    tester,
+  ) async {
+    await pump(tester, AssignServer(3)..collector['b0001'] = 'e2');
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Suresh Kumar'), 100);
+    await tester.ensureVisible(find.text('Suresh Kumar'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Suresh Kumar');
+    await tester.ensureVisible(find.text('Assign borrowers (0)'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Assign borrowers (0)');
+    await tap(tester, 'All others (3)');
+    expect(find.text('Person b0000'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets("another employee's borrower: asks before moving", (
@@ -206,13 +228,14 @@ void main() {
     await pump(tester, server);
     await openAssign(tester);
     await tap(tester, 'All others (3)');
-    expect(find.textContaining('With Bina'), findsOneWidget);
+    expect(find.text('Assigned to Bina'), findsOneWidget);
     await tap(tester, 'Select all (3)');
     await tap(tester, 'Assign 3 borrowers');
     expect(
       find.textContaining('With another employee now: 1 of 3'),
       findsOneWidget,
     );
+    expect(find.text('Person b0001: now with Bina'), findsOneWidget);
     await tap(tester, 'Cancel');
     expect(assigned(), isEmpty);
     await tap(tester, 'Assign 3 borrowers');
@@ -325,6 +348,7 @@ void main() {
         'collectPayment': true,
         'overdue': false,
         'addBorrower': true,
+        'downloadReports': false,
       },
     });
     expect(e.permissions, {
@@ -341,6 +365,7 @@ void main() {
       'collectPayment': true,
       'overdue': false,
       'addBorrower': true,
+      'downloadReports': false,
     });
   });
 }

@@ -69,6 +69,7 @@ class StaffServer {
     'collectPayment': true,
     'overdue': true,
     'addBorrower': false,
+    'downloadReports': false,
   };
   (int, Map<String, dynamic>)? fail;
   List<Map<String, dynamic>> overdue = [lateOne];
@@ -177,6 +178,7 @@ void main() {
       'collectPayment': false,
       'overdue': false,
       'addBorrower': false,
+      'downloadReports': false,
     };
     await pump(tester);
     expect(find.text('My borrowers'), findsOneWidget);

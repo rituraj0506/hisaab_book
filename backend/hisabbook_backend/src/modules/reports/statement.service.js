@@ -369,10 +369,13 @@ async function perCustomerRows(ownerId, today, which, scope, loanFilter, range) 
   };
 }
 
-/** GET /reports/statement?type=&from=&to=&scope=&assignedTo=&show= */
-async function getStatement(ownerId, { type, from, to, scope = 'open', assignedTo, show = SHOW.ALL }) {
+/**
+ * GET /reports/statement?type=&from=&to=&scope=&assignedTo=&show=
+ * `onlyLoans`: extra Mongo conditions on the loans (an employee's own borrowers).
+ */
+async function getStatement(ownerId, { type, from, to, scope = 'open', assignedTo, show = SHOW.ALL }, onlyLoans = {}) {
   const today = todayInIndia();
-  const f = loanFilterOf(assignedTo);
+  const f = { ...loanFilterOf(assignedTo), ...onlyLoans };
   // Overdue / interest / penalty: dates are optional (none = all time, D3).
   const range = from && to ? { from, to } : null;
   const data = {

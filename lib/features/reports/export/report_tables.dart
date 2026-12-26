@@ -19,6 +19,7 @@ class ReportPdfInput {
     this.kamai,
     this.employees,
     this.onePerson = false,
+    this.forEmployee = false,
     this.assignedToLabel,
     this.parBucket,
   });
@@ -50,6 +51,9 @@ class ReportPdfInput {
 
   /// Collection by employee: the file is of one person only.
   final bool onePerson;
+
+  /// Downloaded by an employee: without the columns the server does not send them.
+  final bool forEmployee;
 }
 
 /// One value in a report table. The type decides how PDF and Excel show it
@@ -227,6 +231,42 @@ String _reportPeriod(ReportPdfInput input) {
 
 /// The tables of any report.
 ReportTables reportTables(ReportPdfInput input) {
+  final tables = _allTables(input);
+  return input.forEmployee ? _forEmployee(tables) : tables;
+}
+
+/// The lender's report without the dealer and the loan balance.
+ReportTables _forEmployee(ReportTables t) {
+  const hidden = {'Assigned to', 'Balance'};
+  return ReportTables(
+    title: t.title,
+    period: t.period,
+    landscape: t.landscape,
+    note: t.note?.replaceAll(' Balance = the whole loan balance.', ''),
+    summary: [
+      for (final s in t.summary)
+        if (s.$1 != 'Balance on these loans') s,
+    ],
+    sections: [
+      for (final s in t.sections)
+        () {
+          List<T> keep<T>(List<T> row) => [
+            for (final (i, c) in row.indexed)
+              if (!hidden.contains(s.headers[i])) c,
+          ];
+          return ReportSection(
+            heading: s.heading,
+            headers: keep(s.headers),
+            rows: [for (final r in s.rows) keep(r)],
+            strongRows: s.strongRows,
+            total: s.total == null ? null : keep(s.total!),
+          );
+        }(),
+    ],
+  );
+}
+
+ReportTables _allTables(ReportPdfInput input) {
   final period = reportPeriod(input);
   final title = input.type.title;
   return switch (input.type) {

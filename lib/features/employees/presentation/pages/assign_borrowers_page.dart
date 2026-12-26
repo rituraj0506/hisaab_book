@@ -8,6 +8,8 @@ import '../../../borrowers/domain/borrowers_repository.dart';
 import '../../../borrowers/presentation/widgets/borrowers_empty_state.dart';
 import '../../data/models/employee_model.dart';
 import '../../domain/employees_repository.dart';
+import '../widgets/moving_list.dart';
+import '../widgets/panel_widgets.dart';
 import '../widgets/popup_card.dart';
 import 'employees_page.dart' show borrowersText;
 
@@ -122,6 +124,10 @@ class _AssignBorrowersPageState extends State<AssignBorrowersPage> {
                   'They will move to ${_e.name}, and the other employee '
                   'will no longer see them.',
         action: taking ? 'Take back' : 'Move',
+        children: [
+          if (moving > 0)
+            MovingList([for (final b in picked) (b.name, b.collector)]),
+        ],
       );
       if (!ok || !mounted) return;
     }
@@ -153,15 +159,29 @@ class _AssignBorrowersPageState extends State<AssignBorrowersPage> {
     final all = _all;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: Text('Borrowers for ${_e.name}')),
       body: all == null
-          ? _error == null
-                ? const BorrowersSkeleton()
-                : BorrowersErrorState(message: _error, onRetry: _load)
+          ? Column(
+              children: [
+                _header(),
+                Expanded(
+                  child: _error == null
+                      ? const BorrowersSkeleton()
+                      : BorrowersErrorState(message: _error, onRetry: _load),
+                ),
+              ],
+            )
           : _list(all),
       bottomNavigationBar: all == null ? null : _bar(),
     );
   }
+
+  Widget _header([Widget? child]) => PanelHeader(
+    title: 'Borrowers for ${_e.name}',
+    subtitle: _e.active
+        ? 'Tick borrowers and assign them together'
+        : 'Login is off: take their borrowers back',
+    child: child,
+  );
 
   Widget _list(List<BorrowerModel> all) {
     final list = _visible;
@@ -179,9 +199,8 @@ class _AssignBorrowersPageState extends State<AssignBorrowersPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: TextField(
+        _header(
+          TextField(
             controller: _search,
             // What is ticked stays ticked while searching for more.
             onChanged: (_) => setState(() {}),
@@ -193,7 +212,7 @@ class _AssignBorrowersPageState extends State<AssignBorrowersPage> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           // Wrap: a long name must not push a chip off the screen.
           child: Wrap(
             children: [
@@ -236,35 +255,30 @@ class _AssignBorrowersPageState extends State<AssignBorrowersPage> {
                     style: TextStyle(color: AppColors.textMuted),
                   ),
                 )
-              : ListView.builder(
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                   itemCount: list.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, i) {
                     final b = list[i];
                     final c = b.collector;
-                    return Material(
-                      color: Colors.white,
-                      child: CheckboxListTile(
-                        value: _picked.contains(b.id),
-                        onChanged: _saving
-                            ? null
-                            : (on) => setState(
-                                () => on!
-                                    ? _picked.add(b.id)
-                                    : _picked.remove(b.id),
-                              ),
-                        controlAffinity: ListTileControlAffinity.leading,
-                        title: Text(
-                          b.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          [
-                            if (b.village.isNotEmpty) b.village,
-                            '+91 ${b.mobile}',
-                            if (c != null && c.id != _e.id) 'With ${c.name}',
-                          ].join(' · '),
-                        ),
-                      ),
+                    return PickCard(
+                      name: b.name,
+                      line: [
+                        if (b.village.isNotEmpty) b.village,
+                        '+91 ${b.mobile}',
+                      ].join(' · '),
+                      picked: _picked.contains(b.id),
+                      onChanged: _saving
+                          ? null
+                          : (on) => setState(
+                              () =>
+                                  on ? _picked.add(b.id) : _picked.remove(b.id),
+                            ),
+                      chips: [
+                        if (c != null && c.id != _e.id)
+                          PanelChip.holder(name: c.name, active: c.active),
+                      ],
                     );
                   },
                 ),
@@ -273,27 +287,14 @@ class _AssignBorrowersPageState extends State<AssignBorrowersPage> {
     );
   }
 
-  Widget _bar() => SafeArea(
-    minimum: const EdgeInsets.all(16),
-    child: FilledButton(
-      onPressed: _picked.isEmpty || _saving ? null : _save,
-      child: _saving
-          ? const SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: Colors.white,
-              ),
-            )
-          : Text(
-              _picked.isEmpty
-                  ? 'Select borrowers'
-                  : _show == _Show.theirs
-                  ? 'Take back ${borrowersText(_picked.length)}'
-                  : 'Assign ${borrowersText(_picked.length)}',
-            ),
-    ),
+  Widget _bar() => PanelButtonBar(
+    label: _picked.isEmpty
+        ? 'Select borrowers'
+        : _show == _Show.theirs
+        ? 'Take back ${borrowersText(_picked.length)}'
+        : 'Assign ${borrowersText(_picked.length)}',
+    saving: _saving,
+    onPressed: _picked.isEmpty ? null : _save,
   );
 }
 

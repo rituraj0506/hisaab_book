@@ -189,6 +189,15 @@ the totals match to the rupee.
 - Tests: duplicate or deleted borrower gives a plain message **without** that person's details;
   an employee cannot edit, delete or give a loan.
 
+**Feature 9 — Download reports for an employee** (client, 26 Dec 2026)
+- [x] 9.1 Backend `GET /staff/reports`: expected repayments, overdue, penalty; own borrowers only; switch
+      `downloadReports`, off until the lender turns it on.
+- [x] 9.2 App: the lender's Download reports page with these three reports, PDF and Excel.
+- Tests: the same rows as the lender's report, own borrowers only; never the balance, dealer, interest or
+  principal; dates stop at the end of this month; switched off = refused.
+- [ ] 9.3 Phone check (owner): switch it on for one employee, download all three as PDF and Excel, compare one
+  borrower with the lender's report.
+
 ### Later (not in this work)
 Phone notifications, no-approval switch for trusted employees, cash hand-over register, employee
 location or photo at collection, salary or commission, automatic moving by days late.
@@ -336,3 +345,32 @@ Take a database backup (`npm run backup`) before each deploy. Tests use the in-m
   (new routes, a new count on the dashboard). New `tests/employee_panel_flow.test.js` (2): all 8 features in one
   day; and money through an employee leaves the loan, its EMIs, dashboard, kamai and risk exactly as money taken by
   the lender. Fixed a Feature 8 test that did not really turn the login off. Backend tests now 890.
+- 26 Dec 2026: Asked by the owner: Employees, Assign by days late and its section page (and Assign borrowers, to
+  match) redesigned like the borrower form: navy header with a card, share bars, a colour per section, borrower
+  cards to tick. Shared parts in `widgets/panel_widgets.dart`. Look only: no change to what is sent or to the
+  backend. Two tests for a small phone with large letters. Not yet seen on a phone.
+- 26 Dec 2026: Asked by the owner: an employee sees what was assigned to them in the format of the risk report and can
+  download it. The employee's Overdue page now has the late total, "Late by days" (each section with borrowers,
+  amount and share of the late money) and a PDF or Excel of all or of one section (`staff_overdue_page.dart`,
+  `late_report.dart`). Columns: borrower, mobile, village, days late, late EMIs, late, penalty, due today, waiting.
+  Never the balance, loan book or PAR %, as decided in D4. App only, no backend change. 5 tests in
+  `test/staff_test.dart`. Not yet seen on a phone.
+- 26 Dec 2026: Asked by the owner: assigning was unclear when a borrower already had an employee. A borrower's card
+  now says "Assigned to Bina" or "Not assigned"; the employee sheet shows with whom the ticked borrowers are now,
+  and "Already assigned to Suresh" (cannot be chosen when all are with them); the question before moving names each
+  borrower and their employee (`moving_list.dart`). Borrowers already with the chosen employee are not sent again.
+  App only. App 510 (1 skipped), analyzer clean. Not yet seen on a phone.
+- 26 Dec 2026: Owner: back to the simple Overdue list for the employee until the client has decided. The risk format
+  with PDF / Excel (entry before the last) is taken out of the code; a copy is kept outside the project in
+  `StudioProjects/AKFinance_saved_overdue_risk_screen/`. The assign screens are unchanged.
+- 26 Dec 2026: The client asked for Download reports in the employee's app, looking as the lender's does, without
+  Collection, Profit, Interest and the like. **Feature 9 built** (`staff_report.service.js`, `ReportPdfPage.staff`).
+  Left out as well: Collection by employee, Loans given and Portfolio at Risk (the whole book). Because of D4 the
+  Balance column is not there and dates stop at the end of this month; the dealer ("Assigned to") is not shown.
+  Money waiting for approval is not counted as paid, as in the lender's report. Home tiles no longer overflow with
+  large letters. Backend 901, app 512 (1 skipped), analyzer clean. Not yet seen on a phone. Backend goes live first.
+- 26 Dec 2026: Asked by the owner: every feature tested one by one, and the tests from before the employee panel (90f1962)
+  run on today's code. Now: backend 902, app 512 (1 skipped), analyzer clean. Old backend tests: 823 of 825; the two
+  notice only additions (routes, dashboard count). Old app tests, with the two fakes updated: 421 of 429; six tap a
+  place that moved because of new buttons, two have no data for the new report. No old feature broken. Also a test
+  that borrowers assigned from Risk are in that employee's reports with the same days and amounts.

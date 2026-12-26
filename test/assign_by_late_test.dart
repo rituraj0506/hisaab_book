@@ -152,18 +152,54 @@ void main() {
   ) async {
     server.collector.addAll({'a': 'e2', 'b': 'e3'});
     await pump(tester);
-    expect(find.text('Bina 1 · Old Person (login off) 1'), findsOneWidget);
+    expect(find.text('Bina 1'), findsOneWidget);
+    expect(find.text('Old Person (login off) 1'), findsOneWidget);
     await tap(tester, '31–60 days late');
+    expect(find.text('Assigned to Bina'), findsOneWidget);
+    expect(find.text('Assigned to Old Person (login off)'), findsOneWidget);
     await tap(tester, 'Person b');
     await tap(tester, 'Assign 1 borrower');
     await tap(tester, 'Suresh');
     expect(find.text('Move from other employees?'), findsOneWidget);
+    expect(find.text('Person a: now with Bina'), findsOneWidget);
     await tap(tester, 'Cancel');
     expect(assigned(), isEmpty);
     await tap(tester, 'Assign 1 borrower');
     await tap(tester, 'Suresh');
     await tap(tester, 'Move');
     expect(server.collector, {'a': 'e1', 'b': 'e3'});
+  });
+
+  testWidgets('already with the employee: said, and only the rest is sent', (
+    tester,
+  ) async {
+    server.collector['a'] = 'e1';
+    await pump(tester);
+    await tap(tester, '31–60 days late');
+    await tap(tester, 'Assign 2 borrowers');
+    expect(
+      find.text('1 of these 2 already assigned to Suresh'),
+      findsOneWidget,
+    );
+    expect(find.text('Not assigned 1'), findsOneWidget);
+    await tap(tester, 'Suresh'); // nobody else has them: no question
+    expect(
+      find.text('1 borrower assigned to Suresh · 1 already with them'),
+      findsOneWidget,
+    );
+    expect(assigned(), [
+      {
+        'borrowerIds': ['b'],
+        'employeeId': 'e1',
+      },
+    ]);
+
+    await tap(tester, '31–60 days late');
+    await tap(tester, 'Assign 2 borrowers');
+    expect(find.text('Already assigned to Suresh'), findsOneWidget);
+    await tap(tester, 'Suresh'); // cannot be chosen
+    expect(find.text('Give 2 borrowers to'), findsOneWidget);
+    expect(assigned(), hasLength(1));
   });
 
   testWidgets('nobody ticked: nothing to assign', (tester) async {
@@ -184,6 +220,24 @@ void main() {
     await tap(tester, 'Suresh');
     expect(find.text('Server is down'), findsOneWidget);
     expect(find.text('Assign 1 borrower'), findsOneWidget);
+  });
+
+  testWidgets('small phone, large letters: nothing runs off the screen', (
+    tester,
+  ) async {
+    server.collector.addAll({'a': 'e2', 'b': 'e3'});
+    await pump(tester);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('31–60 days late'));
+    await tester.pumpAndSettle();
+    await tap(tester, '31–60 days late');
+    await tap(tester, 'Assign 2 borrowers');
+    expect(find.text('Give 2 borrowers to'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('could not load; then nobody is late', (tester) async {
