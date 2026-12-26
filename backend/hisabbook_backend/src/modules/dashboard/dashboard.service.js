@@ -12,6 +12,8 @@ const { toLoanResponse } = require('../loans/loan.service');
 const { addDays } = require('../loans/engine');
 const { VIEW, openLoanRows, viewTotal, ledgerTotal } = require('../collections/collection.service');
 
+const { waitingTotal } = require('../collection_requests/collection_request.service');
+
 const UPCOMING_DAYS = 7;
 const RECENT_LOANS = 5;
 
@@ -34,7 +36,7 @@ async function getDashboard(ownerId) {
 
   const cancelledIds = (await Loan.find({ ownerId, status: LOAN_STATUS.CANCELLED }).select('_id').lean())
     .map((l) => l._id);
-  const [borrowerCount, collectedToday, collectedThisMonth, givenThisMonth, recent] = await Promise.all([
+  const [borrowerCount, collectedToday, collectedThisMonth, givenThisMonth, recent, collectionsWaiting] = await Promise.all([
     Borrower.countDocuments({ ownerId, archivedAt: null }),
     ledgerTotal(ownerId, Transaction.TRANSACTION_TYPE.PAYMENT, today, today),
     ledgerTotal(ownerId, Transaction.TRANSACTION_TYPE.PAYMENT, monthStart, today),
@@ -43,6 +45,7 @@ async function getDashboard(ownerId) {
       excludeLoanIds: cancelledIds,
     }),
     Loan.find({ ownerId }).sort({ _id: -1 }).limit(RECENT_LOANS).populate('borrowerId', 'name mobile').lean(),
+    waitingTotal(ownerId),
   ]);
   const numberPending = rows.filter((r) => r.loan.numberPending).length;
 
@@ -62,6 +65,8 @@ async function getDashboard(ownerId) {
     collectedToday,
     collectedThisMonth,
     givenThisMonth,
+    // Employees' collections waiting for approval (in none of the numbers above).
+    collectionsWaiting,
     // Open vehicle loans still waiting for their vehicle number.
     numberPending,
     recentLoans: recent.map((l) =>

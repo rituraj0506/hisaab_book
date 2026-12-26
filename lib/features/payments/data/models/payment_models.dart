@@ -236,6 +236,7 @@ class LedgerEntry extends Equatable {
     this.receiptNo,
     this.balanceAfter,
     this.createdAt,
+    this.collectedBy,
   });
 
   factory LedgerEntry.fromJson(Map<String, dynamic> j) => LedgerEntry(
@@ -258,6 +259,13 @@ class LedgerEntry extends Equatable {
     createdAt: j['createdAt'] is String
         ? DateTime.tryParse(j['createdAt'] as String)?.toLocal()
         : null,
+    collectedBy: switch (j['collectedBy']) {
+      {'name': final String name, 'receiptNo': final String no} => (
+        name: name,
+        receiptNo: no,
+      ),
+      _ => null,
+    },
   );
 
   final String id;
@@ -290,6 +298,10 @@ class LedgerEntry extends Equatable {
   /// When it was saved (time of the receipt).
   final DateTime? createdAt;
 
+  /// Payments: the employee who collected it and their receipt ("C-0001");
+  /// null: the lender.
+  final ({String name, String receiptNo})? collectedBy;
+
   @override
   List<Object?> get props => [
     id,
@@ -307,6 +319,7 @@ class LedgerEntry extends Equatable {
     receiptNo,
     balanceAfter,
     createdAt,
+    collectedBy,
   ];
 }
 

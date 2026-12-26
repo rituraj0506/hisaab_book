@@ -9,6 +9,15 @@ import '../../domain/staff_repository.dart';
 import '../widgets/collection_receipt_sheet.dart';
 import '../widgets/staff_loader.dart';
 
+extension CollectionStatusColor on CollectionStatus {
+  Color get color => switch (this) {
+    CollectionStatus.pending => AppColors.byaj,
+    CollectionStatus.approved => AppColors.success,
+    CollectionStatus.rejected || CollectionStatus.undone => AppColors.danger,
+    CollectionStatus.cancelled => AppColors.textMuted,
+  };
+}
+
 typedef _Collections = ({List<StaffCollection> items, String? next});
 
 /// What the employee collected, newest first, and what the lender decided.
@@ -113,12 +122,6 @@ class _CollectionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = collection;
-    final color = switch (c.status) {
-      CollectionStatus.pending => AppColors.byaj,
-      CollectionStatus.approved => AppColors.success,
-      CollectionStatus.rejected => AppColors.danger,
-      CollectionStatus.cancelled => AppColors.textMuted,
-    };
     return Card(
       color: Colors.white,
       elevation: 0,
@@ -142,7 +145,10 @@ class _CollectionTile extends StatelessWidget {
               c.reason == null
                   ? c.status.label
                   : '${c.status.label}: ${c.reason}',
-              style: TextStyle(color: color, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: c.status.color,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
         ),

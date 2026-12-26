@@ -4,6 +4,7 @@ import '../../loans/data/models/loan_draft.dart';
 import '../../loans/data/models/loan_preview.dart';
 import '../../documents/statement_models.dart';
 import '../domain/payments_repository.dart';
+import '../../staff/data/models/staff_models.dart' show StaffCollection;
 import 'models/payment_models.dart';
 
 /// Payments always use the real API (never sample data): it is money.
@@ -162,6 +163,18 @@ class PaymentsRepositoryImpl implements PaymentsRepository {
     return [
       for (final t in _data(body)['items'] as List)
         LedgerEntry.fromJson(t as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<List<StaffCollection>> waitingOnLoan(String loanId) async {
+    final body = await _client.get<Map<String, dynamic>>(
+      ApiEndPoint.collectionRequests,
+      query: {'loanId': loanId},
+    );
+    return [
+      for (final c in _data(body)['items'] as List)
+        StaffCollection.fromJson(c as Map<String, dynamic>),
     ];
   }
 

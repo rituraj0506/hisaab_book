@@ -1,8 +1,9 @@
 /**
- * Collections by an employee (EMPLOYEE_PANEL_TRACKER.md, Feature 4). A request gets its own
- * receipt number and waits for the lender; the loan, dashboard and reports do not change.
+ * Collections by an employee (EMPLOYEE_PANEL_TRACKER.md, Features 4 and 5). A request gets its
+ * own receipt number and waits for the lender; the loan, dashboard and reports do not change
+ * until the lender approves it, which saves an ordinary payment.
  *
- * The answers here go to the employee: never interest, principal, the split or what is left,
+ * The same view of a request goes to the employee and the lender: never interest, principal, the split or what is left,
  * and that includes error messages.
  */
 const mongoose = require('mongoose');
@@ -11,7 +12,7 @@ const Borrower = require('../borrowers/borrower.model');
 const Loan = require('../loans/loan.model');
 const User = require('../users/user.model');
 const ReceiptCounter = require('../payments/receipt_counter.model');
-const { checkPayable, planPayment } = require('../payments/payment.service');
+const { checkPayable, planPayment, savePayment } = require('../payments/payment.service');
 const { todayInIndia } = require('../loans/loan.validation');
 const { LOAN_KIND } = require('../loans/engine');
 const CollectionRequest = require('./collection_request.model');
@@ -24,8 +25,8 @@ const parseDate = (ymd) => new Date(`${ymd}T00:00:00Z`);
 const formatDate = (d) => d.toISOString().slice(0, 10);
 
 /** Whose name goes on top of the receipt. */
-async function lenderOf(user) {
-  const u = await User.findById(user.ownerId).select('name businessName mobile').lean();
+async function lenderOf({ ownerId }) {
+  const u = await User.findById(ownerId).select('name businessName mobile').lean();
   return { name: u.businessName || u.name, mobile: u.mobile };
 }
 
@@ -41,6 +42,7 @@ function requestView(r, lender) {
     note: r.note ?? null,
     reason: r.reason ?? null,
     createdAt: r.createdAt,
+    employeeId: r.employeeId.toString(),
     employeeName: r.employeeName,
     borrower: { id: r.borrowerId.toString(), name: r.borrowerName, mobile: r.borrowerMobile },
     loan: { id: r.loanId.toString(), loanNumber: r.loanNumber, kind: r.loanKind },
@@ -214,4 +216,140 @@ async function waitingByLoan(ownerId, loanIds) {
   return out;
 }
 
-module.exports = { createRequest, listOwn, cancelOwn, ownTotals, waitingByLoan };
+// ---------------------------------------------------------------------------
+// The lender (Feature 5)
+// ---------------------------------------------------------------------------
+
+/**
+ * One status, a page at a time: waiting ones oldest first (the order to approve them in), the
+ * others newest first. `waiting`: what each employee has to hand over, whatever the filter.
+ */
+async function listForLender(ownerId, { status, employeeId, loanId, cursor }) {
+  const oldestFirst = status === REQUEST_STATUS.PENDING;
+  const [rows, waiting, lender] = await Promise.all([
+    CollectionRequest.find({
+      ownerId,
+      status,
+      ...(employeeId ? { employeeId } : {}),
+      ...(loanId ? { loanId } : {}),
+      ...(cursor ? { _id: oldestFirst ? { $gt: cursor } : { $lt: cursor } } : {}),
+    }).sort({ _id: oldestFirst ? 1 : -1 }).limit(PAGE + 1).lean(),
+    CollectionRequest.aggregate([
+      { $match: { ownerId: new mongoose.Types.ObjectId(String(ownerId)), status: REQUEST_STATUS.PENDING } },
+      { $sort: { _id: 1 } },
+      { $group: { _id: '$employeeId', name: { $last: '$employeeName' }, count: { $sum: 1 }, paise: { $sum: '$amountPaise' } } },
+      { $sort: { name: 1, _id: 1 } },
+    ]),
+    lenderOf({ ownerId }),
+  ]);
+  const items = rows.slice(0, PAGE);
+  return {
+    items: items.map((r) => requestView(r, lender)),
+    next: rows.length > PAGE ? items[items.length - 1]._id.toString() : null,
+    waiting: waiting.map((w) => ({ employeeId: w._id.toString(), name: w.name, count: w.count, amount: toRupees(w.paise) })),
+  };
+}
+
+/** For the lender's Home. */
+async function waitingTotal(ownerId) {
+  const [t] = await CollectionRequest.aggregate([
+    { $match: { ownerId: new mongoose.Types.ObjectId(String(ownerId)), status: REQUEST_STATUS.PENDING } },
+    { $group: { _id: null, n: { $sum: 1 }, paise: { $sum: '$amountPaise' } } },
+  ]);
+  return { count: t?.n ?? 0, amount: toRupees(t?.paise ?? 0) };
+}
+
+async function findForLender(ownerId, requestId, session) {
+  const r = await CollectionRequest.findOne({ _id: requestId, ownerId }).session(session ?? null).lean();
+  if (!r) throw ApiError.notFound('Collection not found');
+  return r;
+}
+
+const alreadyDecided = (r) =>
+  ApiError.conflict(`This collection is already ${r.status}.`, { code: 'COLLECTION_DECIDED' });
+
+/** Why a collection can no longer be saved on its loan, for the lender. */
+const cannotApprove = (why) =>
+  ApiError.conflict(`This collection cannot be approved. ${why}`, { code: 'CANNOT_APPROVE' });
+
+/** Payments of a loan are saved in date order, so an earlier collection has to go first. */
+async function assertItsTurn(r, loan, session) {
+  const last = loan.lastPaymentOn;
+  if (last && r.date < last) {
+    throw cannotApprove(
+      `A payment dated ${formatDate(last)} is already saved on this loan, after this one (${formatDate(r.date)}). Undo that payment first, or reject this collection.`,
+    );
+  }
+  const earlier = await CollectionRequest.findOne({
+    ownerId: r.ownerId, loanId: r.loanId, status: REQUEST_STATUS.PENDING, date: { $lt: r.date }, _id: { $ne: r._id },
+  }).sort({ date: 1, _id: 1 }).session(session).lean();
+  if (earlier) {
+    throw ApiError.conflict(
+      `${earlier.receiptNo} (${formatDate(earlier.date)}) on this loan is earlier. Approve or reject it first.`,
+      { code: 'EARLIER_COLLECTION_WAITING' },
+    );
+  }
+}
+
+/**
+ * The lender has the money: saves the payment, on the day it was collected, and marks the
+ * request, both or neither. Approving again gives the same answer and saves nothing.
+ */
+async function approveRequest(ownerId, requestId) {
+  const r = await findForLender(ownerId, requestId);
+  const done = async () => ({
+    collection: requestView(await findForLender(ownerId, requestId), await lenderOf({ ownerId })),
+  });
+  if (r.status === REQUEST_STATUS.APPROVED) return done();
+  if (r.status !== REQUEST_STATUS.PENDING) throw alreadyDecided(r);
+  try {
+    const { payment } = await savePayment(
+      ownerId,
+      r.loanId,
+      { amount: toRupees(r.amountPaise), date: formatDate(r.date), mode: r.mode, purpose: r.purpose, note: r.note },
+      {
+        collectedBy: { employeeId: r.employeeId, name: r.employeeName, receiptNo: r.receiptNo },
+        claim: async ({ loan, paymentId, session }) => {
+          // First, so that of two approvals (or an approval and a rejection) only one goes on.
+          const claimed = await CollectionRequest.updateOne(
+            { _id: r._id, status: REQUEST_STATUS.PENDING },
+            { $set: { status: REQUEST_STATUS.APPROVED, decidedAt: new Date(), paymentId } },
+            { session },
+          );
+          if (claimed.matchedCount !== 1) throw alreadyDecided(await findForLender(ownerId, requestId, session));
+          await assertItsTurn(r, loan, session);
+        },
+      },
+    );
+    return { ...(await done()), payment };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    if ((await findForLender(ownerId, requestId)).status === REQUEST_STATUS.APPROVED) return done();
+    if (['COLLECTION_DECIDED', 'CANNOT_APPROVE', 'EARLIER_COLLECTION_WAITING'].includes(err.code)) throw err;
+    // The loan is closed, or takes less than this by now; the amount itself cannot be changed.
+    throw cannotApprove(`${err.message.replace(/ Enter ₹[\d.]+ or less\./, '')} Reject this collection.`);
+  }
+}
+
+/** Nothing happens on the loan; the employee sees the reason. */
+async function rejectRequest(ownerId, requestId, { reason }) {
+  const done = await CollectionRequest.findOneAndUpdate(
+    { _id: requestId, ownerId, status: REQUEST_STATUS.PENDING },
+    { $set: { status: REQUEST_STATUS.REJECTED, reason, decidedAt: new Date() } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!done) throw alreadyDecided(await findForLender(ownerId, requestId));
+  return { collection: requestView(done, await lenderOf({ ownerId })) };
+}
+
+module.exports = {
+  createRequest,
+  listOwn,
+  cancelOwn,
+  ownTotals,
+  waitingByLoan,
+  listForLender,
+  waitingTotal,
+  approveRequest,
+  rejectRequest,
+};

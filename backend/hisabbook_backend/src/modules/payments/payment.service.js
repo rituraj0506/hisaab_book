@@ -13,7 +13,7 @@ const Transaction = require('../transactions/transaction.model');
 const ReceiptCounter = require('./receipt_counter.model');
 const loanRepository = require('../loans/loan.repository');
 const loanService = require('../loans/loan.service');
-const { assertNothingWaiting } = require('../collection_requests/collection_request.guard');
+const { assertNothingWaiting, markUndone } = require('../collection_requests/collection_request.guard');
 const {
   effectiveKishte,
   kishtPenaltyLeftPaise,
@@ -196,6 +196,9 @@ function transactionView(t, { latestPaymentId } = {}) {
     reason: t.reason ?? null,
     kishtNo: t.kishtNo ?? null,
     receiptNo: t.receiptNo ?? null,
+    collectedBy: t.collectedBy
+      ? { employeeId: t.collectedBy.employeeId.toString(), name: t.collectedBy.name, receiptNo: t.collectedBy.receiptNo }
+      : null,
     balanceAfter: t.type === TRANSACTION_TYPE.PAYMENT ? balanceAfterView(t.balanceAfter) : null,
     // What the payment was for: 'kisht', 'penalty' or 'settle' (older payments: 'kisht').
     purpose: t.type === TRANSACTION_TYPE.PAYMENT || t.type === TRANSACTION_TYPE.PAYMENT_REVERSAL
@@ -291,7 +294,11 @@ function planSettlement(loan, discountPaise, dateYmd) {
   return { discounted, amountPaise, discountKishte };
 }
 
-async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = false } = {}) {
+/**
+ * `collectedBy`: the employee, for an approved collection. `claim({ loan, paymentId, session })`
+ * runs first in the same database transaction: if it throws, nothing is saved.
+ */
+async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = false, collectedBy, claim } = {}) {
   if (idempotencyKey) {
     const existing = await Transaction.findOne({ ownerId, idempotencyKey }).lean();
     if (existing) {
@@ -307,6 +314,8 @@ async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = fa
       // Read inside the transaction: a payment saved meanwhile by another phone makes this
       // one retry on fresh numbers instead of overwriting it.
       const loan = await findLoanOr404(ownerId, loanId, session);
+      const paymentId = new mongoose.Types.ObjectId();
+      if (claim) await claim({ loan, paymentId, session });
       let toPay = loan;
       let amountPaise = rupeesToPaise(input.amount ?? 0);
       let discountPaise = 0;
@@ -346,10 +355,12 @@ async function savePayment(ownerId, loanId, input, { idempotencyKey, settle = fa
       [saved] = await Transaction.create(
         [
           {
+            _id: paymentId,
             ownerId,
             loanId: loan._id,
             borrowerId: loan.borrowerId,
             type: TRANSACTION_TYPE.PAYMENT,
+            collectedBy,
             purpose: settle ? 'settle' : purpose,
             date: parseDate(input.date),
             amountPaise,
@@ -546,6 +557,7 @@ async function undoPayment(ownerId, loanId, paymentId, { reason }) {
         { $set: { reversedAt: now, reason } },
         { session },
       );
+      await markUndone(ownerId, payment._id, session);
       await Transaction.create(
         [
           {
@@ -799,6 +811,7 @@ module.exports = {
   checkPayable,
   planPayment,
   previewPayment,
+  savePayment,
   collectPayment,
   undoPayment,
   listTransactions,

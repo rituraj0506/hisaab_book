@@ -272,6 +272,14 @@ class _EntryRow extends StatelessWidget {
                     color: AppColors.textMuted,
                   ),
                 ),
+                if (e.collectedBy != null)
+                  Text(
+                    'Collected by ${e.collectedBy!.name} · ${e.collectedBy!.receiptNo}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
                 if ((e.note ?? '').isNotEmpty)
                   Text(
                     e.note!,

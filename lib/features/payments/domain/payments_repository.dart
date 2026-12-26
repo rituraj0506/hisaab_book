@@ -1,3 +1,4 @@
+import '../../staff/data/models/staff_models.dart' show StaffCollection;
 import '../../loans/data/models/loan_preview.dart';
 import '../../documents/statement_models.dart';
 import '../data/models/payment_models.dart';
@@ -79,4 +80,7 @@ abstract class PaymentsRepository {
     String borrowerId, {
     bool openOnly = false,
   });
+
+  /// Employees' collections on this loan that wait for approval, oldest first.
+  Future<List<StaffCollection>> waitingOnLoan(String loanId);
 }

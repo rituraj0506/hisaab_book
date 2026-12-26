@@ -51,7 +51,8 @@ test('collect: receipt C-0001, waiting; the lender sees no change anywhere', asy
       expect([u, res.status]).toEqual([u, 200]);
       out[u] = res.body.data;
     }
-    return JSON.stringify(out).replace(/"(generatedAt|asOfTime)":"[^"]+"/g, '');
+    // The only thing that changes is the count of what waits (Feature 5).
+    return JSON.stringify(out).replace(/"collectionsWaiting":\{[^}]+\}/g, '');
   };
   const before = await read();
   const res = await collect(e, loan.id, { amount: 2200.5, mode: 'upi', note: 'UPI 55', date: addDays(TODAY, -1) });
@@ -59,7 +60,7 @@ test('collect: receipt C-0001, waiting; the lender sees no change anywhere', asy
   expect(res.body.data.collection).toEqual({
     id: expect.any(String), receiptNo: 'C-0001', status: 'pending', amount: 2200.5, date: addDays(TODAY, -1),
     mode: 'upi', purpose: 'kisht', note: 'UPI 55', reason: null, createdAt: expect.any(String),
-    employeeName: 'Suresh Collector', borrower: { id: borrower.id, name: 'Late Person', mobile: borrower.mobile },
+    employeeId: e.id, employeeName: 'Suresh Collector', borrower: { id: borrower.id, name: 'Late Person', mobile: borrower.mobile },
     loan: { id: loan.id, loanNumber: loan.loanNumber, kind: 'emi' }, lender: { name: 'Ramesh Traders', mobile: owner.user.mobile },
   });
   expect(await read()).toBe(before);

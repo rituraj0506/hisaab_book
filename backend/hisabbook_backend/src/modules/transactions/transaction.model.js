@@ -36,6 +36,18 @@ const transactionSchema = new mongoose.Schema(
     // Payments: what the money was for — 'kisht', 'penalty' (owner, 6 Dec 2026) or 'settle'.
     purpose: { type: String, enum: ['kisht', 'penalty', 'settle'], default: undefined },
     note: { type: String, trim: true, maxlength: 200 },
+    // Payments: the employee who collected it and their receipt ("C-0001"). Empty: the lender.
+    collectedBy: {
+      type: new mongoose.Schema(
+        {
+          employeeId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+          name: { type: String, required: true },
+          receiptNo: { type: String, required: true },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     // Penalty entries: which kisht (none for byaj loans).
     kishtNo: { type: Number, default: undefined },
 

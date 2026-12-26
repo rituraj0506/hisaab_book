@@ -25,6 +25,7 @@ class DashboardSummaryModel extends Equatable {
     this.givenThisMonth = const CollectionTotal(),
     this.recentLoans = const [],
     this.numberPending = 0,
+    this.collectionsWaiting = const CollectionTotal(),
   });
 
   factory DashboardSummaryModel.fromJson(Map<String, dynamic> j) {
@@ -46,6 +47,7 @@ class DashboardSummaryModel extends Equatable {
       collectedThisMonth: CollectionTotal.fromJson(j['collectedThisMonth']),
       givenThisMonth: CollectionTotal.fromJson(j['givenThisMonth']),
       numberPending: _int(j['numberPending']),
+      collectionsWaiting: CollectionTotal.fromJson(j['collectionsWaiting']),
       recentLoans: [
         for (final l in (j['recentLoans'] as List? ?? const []))
           LoanPreview.fromJson(l as Map<String, dynamic>),
@@ -77,6 +79,9 @@ class DashboardSummaryModel extends Equatable {
   /// Open vehicle loans still waiting for their vehicle number.
   final int numberPending;
 
+  /// Employees' collections waiting for approval (in none of the other numbers).
+  final CollectionTotal collectionsWaiting;
+
   /// Latest 5 loans, any status.
   final List<LoanPreview> recentLoans;
 
@@ -96,6 +101,7 @@ class DashboardSummaryModel extends Equatable {
     collectedThisMonth,
     givenThisMonth,
     numberPending,
+    collectionsWaiting,
     recentLoans,
   ];
 }

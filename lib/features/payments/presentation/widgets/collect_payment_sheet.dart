@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../loans/data/models/loan_draft.dart';
 import '../../../loans/data/models/loan_preview.dart';
 import '../../../loans/presentation/widgets/loan_form_widgets.dart';
+import '../../../staff/data/models/staff_models.dart' show StaffCollection;
 import '../../data/models/payment_models.dart';
 import '../../domain/payments_repository.dart';
 import '../cubits/collect_payment_cubit.dart';
@@ -56,6 +57,9 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
 
+  /// Collected by employees on this loan, not approved yet.
+  List<StaffCollection> _waiting = const [];
+
   @override
   void initState() {
     super.initState();
@@ -64,6 +68,18 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
     _note.addListener(() => cubit.setNote(_note.text));
     final start = widget.initialAmount;
     if (start != null && start > 0) _quick(start);
+    _loadWaiting(cubit.loan.id);
+  }
+
+  /// Only a warning, so a failure here does not stop collecting.
+  Future<void> _loadWaiting(String? loanId) async {
+    if (loanId == null) return;
+    try {
+      final waiting = await context.read<PaymentsRepository>().waitingOnLoan(
+        loanId,
+      );
+      if (mounted) setState(() => _waiting = waiting);
+    } catch (_) {}
   }
 
   @override
@@ -168,6 +184,10 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                         style: const TextStyle(color: AppColors.textMuted),
                       ),
                       const SizedBox(height: 14),
+                      if (_waiting.isNotEmpty) ...[
+                        _WaitingBox(waiting: _waiting),
+                        const SizedBox(height: 14),
+                      ],
                       if (loan.penaltyLeft > 0) ...[
                         const FieldLabel('Paying for'),
                         SegmentedButton<PaymentPurpose>(
@@ -323,6 +343,42 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
       },
     );
   }
+}
+
+/// Stops the same money being entered twice (once by an employee, once here).
+class _WaitingBox extends StatelessWidget {
+  const _WaitingBox({required this.waiting});
+
+  final List<StaffCollection> waiting;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: AppColors.byajSoft,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Already collected, waiting for your approval',
+          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.byaj),
+        ),
+        for (final c in waiting)
+          Text(
+            '${inr(c.amount)} by ${c.employeeName} on '
+            '${AppTheme.date(c.date)} · ${c.receiptNo}',
+          ),
+        const SizedBox(height: 4),
+        const Text(
+          'Do not enter the same money again. If this is other money, approve '
+          'the waiting one first.',
+          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Where the money will go, as the server worked it out.

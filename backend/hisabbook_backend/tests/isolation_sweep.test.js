@@ -72,6 +72,9 @@ const ROUTES = [
   ['POST', '/staff/loans/:loanId/collections', () => ({ amount: 100, mode: 'cash' })],
   ['GET', '/staff/collections'],
   ['POST', '/staff/collections/:requestId/cancel', () => ({})],
+  ['GET', '/collection-requests'],
+  ['POST', '/collection-requests/:requestId/approve', () => ({})],
+  ['POST', '/collection-requests/:requestId/reject', () => ({ reason: 'Not mine' })],
   ['GET', '/employees/:employeeId'],
   ['PATCH', '/employees/:employeeId', () => ({ name: 'Hacked' })],
   ['POST', '/employees/:employeeId/disable', () => ({})],
@@ -112,7 +115,7 @@ const fill = (p, ids) => p
   .replace(':loanId', ids.loanId)
   .replace(':paymentId', ids.paymentId)
   .replace(':employeeId', ids.employeeId)
-  .replace(':requestId', new mongoose.Types.ObjectId().toString());
+  .replace(':requestId', ids.requestId ?? new mongoose.Types.ObjectId().toString());
 
 function call(method, url, token, body) {
   let req = api()[method.toLowerCase()](`/api/v1${url}`);
@@ -161,8 +164,11 @@ test("lender B with lender A's ids: 404 everywhere, never A's data, A unchanged"
   });
   await api().delete(`/api/v1/borrowers/${gone.id}`).set('Authorization', a.auth);
   const employee = await createEmployee(a, { name: 'Worker Secretname', mobile: '9123477777' });
-  const ids = { borrowerId: borrower.id, deletedBorrowerId: gone.id, loanId: loan.id, paymentId: payRes.body.data.payment.id, employeeId: employee.id };
-  const secrets = ['9123477777', employee.id, 'Secretname', '9123499999', '9123488888', 'SECRETA-1', borrower.id, loan.id, gone.id];
+  await api().post('/api/v1/employees/assign').set('Authorization', a.auth).send({ borrowerIds: [borrower.id], employeeId: employee.id });
+  const waiting = await api().post(`/api/v1/staff/loans/${loan.id}/collections`).set('Authorization', employee.auth).send({ amount: 100, mode: 'cash' });
+  const requestId = waiting.body.data.collection.id;
+  const ids = { borrowerId: borrower.id, deletedBorrowerId: gone.id, loanId: loan.id, paymentId: payRes.body.data.payment.id, employeeId: employee.id, requestId };
+  const secrets = ['9123477777', employee.id, 'Secretname', '9123499999', '9123488888', 'SECRETA-1', borrower.id, loan.id, gone.id, requestId];
 
   // Lender B has a borrower of their own, so lists are not simply empty.
   const b = await registerOwner({ name: 'Lender B' });
@@ -172,7 +178,7 @@ test("lender B with lender A's ids: 404 everywhere, never A's data, A unchanged"
   for (const [method, p, body] of ROUTES) {
     const key = `${method} ${p.split('?')[0]}`;
     if (PUBLIC.has(key)) continue;
-    const hasId = /:(\w*[bB]orrowerId|loanId|paymentId|employeeId)/.test(p);
+    const hasId = /:(\w*[bB]orrowerId|loanId|paymentId|employeeId|requestId)/.test(p);
     // Body routes that take a borrower in the body use A's borrower too.
     const res = await call(method, fill(p, ids), b.auth, body?.({ borrowerId: borrower.id }));
     if (p.startsWith('/staff')) {

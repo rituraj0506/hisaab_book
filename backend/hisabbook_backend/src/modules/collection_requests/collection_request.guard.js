@@ -17,4 +17,8 @@ async function assertNothingWaiting(ownerId, loanId, session) {
   );
 }
 
-module.exports = { assertNothingWaiting };
+/** The lender undid a payment: if it came from a collection, the employee sees that. */
+const markUndone = (ownerId, paymentId, session) =>
+  CollectionRequest.updateOne({ ownerId, paymentId }, { $set: { status: 'undone' } }, { session });
+
+module.exports = { assertNothingWaiting, markUndone };

@@ -8,6 +8,7 @@ const collectionRoutes = require('../modules/collections/collection.routes');
 const dashboardRoutes = require('../modules/dashboard/dashboard.routes');
 const employeeRoutes = require('../modules/employees/employee.routes');
 const staffRoutes = require('../modules/staff/staff.routes');
+const collectionRequestRoutes = require('../modules/collection_requests/collection_request.routes');
 const reportRoutes = require('../modules/reports/report.routes');
 
 // Everything here is mounted under /api/v1.
@@ -29,6 +30,8 @@ router.use('/reports', reportRoutes);
 router.use('/employees', employeeRoutes);
 // What an employee sees: only their assigned borrowers
 router.use('/staff', staffRoutes);
+// Employees' collections for the lender to approve or reject
+router.use('/collection-requests', collectionRequestRoutes);
 
 // Not built yet: statements.
 

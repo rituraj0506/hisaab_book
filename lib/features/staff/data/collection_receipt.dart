@@ -20,6 +20,8 @@ extension CollectionReceipt on StaffCollection {
     CollectionStatus.rejected =>
       'REJECTED${reason == null ? '' : ': $reason'}. This receipt is not valid',
     CollectionStatus.cancelled => 'CANCELLED. This receipt is not valid',
+    CollectionStatus.undone =>
+      'UNDONE by $lenderName. This receipt is not valid',
   };
 
   bool get valid =>

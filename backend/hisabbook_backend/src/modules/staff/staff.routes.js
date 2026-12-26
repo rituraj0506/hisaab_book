@@ -18,7 +18,7 @@ const borrowersQuery = z.object({
 });
 
 const collectionsQuery = z.object({
-  status: z.enum(Object.values(REQUEST_STATUS), { error: 'Choose pending, approved, rejected or cancelled' }).optional(),
+  status: z.enum(Object.values(REQUEST_STATUS), { error: 'Choose pending, approved, rejected, cancelled or undone' }).optional(),
   before: objectId('collection id').optional(),
 });
 const requestParams = z.object({ requestId: objectId('collection id') });

@@ -154,8 +154,7 @@ class _LoanBox extends StatelessWidget {
           ),
         if (l.penaltyDue > 0)
           _Line('Penalty', inr(l.penaltyDue), color: AppColors.byaj),
-        if (l.waiting > 0)
-          _Line('Waiting for approval', inr(l.waiting)),
+        if (l.waiting > 0) _Line('Waiting for approval', inr(l.waiting)),
         if (borrower.canCollect)
           Padding(
             padding: const EdgeInsets.only(top: 10),

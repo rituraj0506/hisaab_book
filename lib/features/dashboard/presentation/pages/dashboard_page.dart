@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../approvals/presentation/pages/approvals_page.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../borrowers/presentation/pages/borrower_form_page.dart';
 import '../../../collections/data/models/collection_models.dart';
@@ -49,6 +50,12 @@ class DashboardPage extends StatelessWidget {
     final cubit = context.read<DashboardCubit>();
     await CollectionsPage.open(context, view);
     cubit.load();
+  }
+
+  Future<void> _approvals(BuildContext context) async {
+    final cubit = context.read<DashboardCubit>();
+    await ApprovalsPage.open(context);
+    if (!cubit.isClosed) cubit.load();
   }
 
   Future<void> _openLoan(BuildContext context, LoanPreview loan) async {
@@ -108,6 +115,13 @@ class DashboardPage extends StatelessWidget {
           icon: Icons.badge_rounded,
           color: const Color(0xFFB45309),
           onTap: () => EmployeesPage.open(context),
+        ),
+        FeatureItem(
+          label: 'Approvals',
+          icon: Icons.fact_check_rounded,
+          color: const Color(0xFFBE185D),
+          badge: s?.collectionsWaiting.count,
+          onTap: () => _approvals(context),
         ),
       ];
 

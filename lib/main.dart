@@ -5,6 +5,8 @@ import 'core/network/dio_client.dart';
 import 'core/network/secure_storage.dart';
 import 'core/routes/app_routes.dart';
 import 'core/theme/app_theme.dart';
+import 'features/approvals/data/approvals_repository_impl.dart';
+import 'features/approvals/domain/approvals_repository.dart';
 import 'features/auth/data/auth_repository_impl.dart';
 import 'features/auth/domain/auth_repository.dart';
 import 'features/auth/presentation/cubits/auth_cubit.dart';
@@ -59,6 +61,9 @@ Future<void> main() async {
         ),
         RepositoryProvider<ReportsRepository>(
           create: (_) => ReportsRepositoryImpl(client),
+        ),
+        RepositoryProvider<ApprovalsRepository>(
+          create: (_) => ApprovalsRepositoryImpl(client),
         ),
         RepositoryProvider<StaffRepository>(
           create: (_) => StaffRepositoryImpl(client),

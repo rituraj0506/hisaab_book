@@ -9,6 +9,7 @@ const REQUEST_STATUS = Object.freeze({
   APPROVED: 'approved',
   REJECTED: 'rejected',
   CANCELLED: 'cancelled',
+  UNDONE: 'undone', // approved, then the lender undid the payment
 });
 
 const id = (ref) => ({ type: mongoose.Schema.Types.ObjectId, ref, required: true });

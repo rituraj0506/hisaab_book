@@ -14,6 +14,7 @@ import 'package:hisabbook/features/payments/presentation/cubits/collect_payment_
 import 'helpers/fake_adapter.dart';
 import 'helpers/fake_payments_repository.dart';
 import 'loan_view_test.dart' show pumpLoansApp, saved, savedJson;
+import 'staff_collect_test.dart' show collection;
 
 /// Loan A after `paid` rupees: outstanding and progress move, the rest stays.
 LoanPreview loanAAfter(double paid, {int overdueCount = 2}) {
@@ -271,6 +272,24 @@ void main() {
       expect(find.text('₹19,666.66 received · ₹98,333.34 left'), findsOneWidget);
       expect(find.text('Received'), findsOneWidget); // history reloaded
       expect(find.text('Undo'), findsOneWidget);
+    });
+
+    testWidgets('an employee already collected: warned before the money is entered twice', (tester) async {
+      final payments = await openLoan(tester);
+      payments.waiting = [collection()];
+      payments.entries.add(LedgerEntry.fromJson({
+        ...entryJson(),
+        'collectedBy': {'employeeId': 'e1', 'name': 'Bina', 'receiptNo': 'C-0005'},
+      }));
+      await tester.tap(find.widgetWithText(FilledButton, 'Collect payment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Already collected, waiting for your approval'), findsOneWidget);
+      expect(find.text('₹2,200 by Suresh Collector on 25 Dec 2026 · C-0001'), findsOneWidget);
+      await tester.tap(find.text('Late ₹19,666.66')); // still possible: only a warning
+      await tester.pumpAndSettle(const Duration(milliseconds: 500));
+      await tester.tap(find.widgetWithText(FilledButton, 'Collect ₹19,666.66'));
+      await tester.pumpAndSettle();
+      expect(find.text('Collected by Bina · C-0005'), findsOneWidget);
     });
 
     testWidgets('small phone: the Collect button is pinned in sight, no scrolling needed', (tester) async {

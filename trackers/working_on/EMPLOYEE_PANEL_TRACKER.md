@@ -1,6 +1,6 @@
 # Employee panel — plan and tracker
 
-Status: **Features 1 to 4 built and tested locally: not committed / deployed. Next: Feature 5 (approvals). Do not deploy Feature 4 without Feature 5: nobody could approve. Owner's phone checks are open.**
+Status: **Features 1 to 5 built and tested locally. 1 to 4 committed (a0c1c93), 5 not yet; nothing deployed. Next: owner's phone checks (Phase 1 and 2 gates), then Feature 6.**
 
 Flow: WORKING_WITH_CLAUDE.md. Owner: Kishan (signs off). App text: professional English.
 Words used here: **lender** = the client (AK Finance), **employee** = the person who collects for them.
@@ -156,9 +156,9 @@ the totals match to the rupee.
 - Phone check: collect cash → share receipt → the lender's loan has not moved.
 
 **Feature 5 — Approvals for the lender** (needs D9)
-- [ ] 5.1 Backend: list with filters, approve, reject with a reason, count for Home, `collectedBy` on
+- [x] 5.1 Backend: list with filters, approve, reject with a reason, count for Home, `collectedBy` on
       the payment, rules 2, 3, 4.
-- [ ] 5.2 App: Home count, Approvals page (by employee), approve / reject, warning on direct collect.
+- [x] 5.2 App: Home count, Approvals page (by employee), approve / reject, warning on direct collect.
 - Tests: approving equals the same payment made by the lender (split, balance, receipt); two approvals
   at the same moment = one payment; approve and reject at the same moment = one wins; a failure in
   the middle leaves both the loan and the request unchanged; late approval adds no penalty; undo
@@ -275,3 +275,14 @@ Take a database backup (`npm run backup`) before each deploy. Tests use the in-m
   payment is switched off. On loans that are not EMI loans the receipt says "Loan payment". If the
   lender takes a later payment, or closes the loan with one, a waiting collection can no longer be
   approved: Feature 5 must warn and explain (rules 4 and 6).
+- 25 Dec 2026: Features 1 to 4 committed by the owner (a0c1c93). **Feature 5 built.** Backend:
+  `/collection-requests` (list, approve, reject), `collectedBy` on the payment, status "undone" when the
+  lender undoes it, count on the dashboard; `tests/staff_approve.test.js` (10). App: Approvals tile with
+  the count on Home, Approvals page (what each employee has to hand over, approve, reject with a
+  reason), warning in the lender's Collect sheet, "Collected by" in the loan's history;
+  `test/approvals_test.dart` (8). Backend 871, app 474 (1 skipped), analyzer clean.
+  Notes: approving again gives the same answer, never a second payment. Collections of one loan are
+  approved in date order; the message names the one to decide first. If the lender saved a later
+  payment, the waiting one cannot be approved: undo that payment or reject the collection. The reason
+  of a rejection is shown to the employee; the reason of an undo is not. Approving is one by one: an
+  "approve all of this employee" button is not built.

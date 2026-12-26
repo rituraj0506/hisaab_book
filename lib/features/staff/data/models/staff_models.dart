@@ -269,7 +269,10 @@ enum CollectionStatus {
   pending('Waiting for approval'),
   approved('Approved'),
   rejected('Rejected'),
-  cancelled('Cancelled');
+  cancelled('Cancelled'),
+
+  /// Approved, then the lender undid the payment.
+  undone('Undone');
 
   const CollectionStatus(this.label);
   final String label;
@@ -285,6 +288,7 @@ class StaffCollection extends Equatable {
     required this.date,
     required this.mode,
     required this.purpose,
+    this.employeeId,
     required this.employeeName,
     required this.borrowerName,
     required this.borrowerMobile,
@@ -312,6 +316,7 @@ class StaffCollection extends Equatable {
       note: json['note'] as String?,
       reason: json['reason'] as String?,
       createdAt: _day(json['createdAt'])?.toLocal(),
+      employeeId: json['employeeId'] as String?,
       employeeName: json['employeeName'] as String,
       borrowerName: borrower['name'] as String,
       borrowerMobile: borrower['mobile'] as String,
@@ -334,6 +339,7 @@ class StaffCollection extends Equatable {
   /// Why the lender rejected it.
   final String? reason;
   final DateTime? createdAt;
+  final String? employeeId;
   final String employeeName;
   final String borrowerName;
   final String borrowerMobile;

@@ -44,6 +44,9 @@ The server refuses to start if a setting is missing or invalid.
 | POST | `/staff/loans/:loanId/collections` | `amount, date?, mode, purpose?, note?`, header `Idempotency-Key` | employee only: money collected, receipt `C-0001`; waits for the lender, the loan does not change |
 | GET | `/staff/collections?status=&before=` | | the employee's own collections, newest first |
 | POST | `/staff/collections/:id/cancel` | | only while pending |
+| GET | `/collection-requests?status=&employeeId=&loanId=&cursor=` | | lender only: employees' collections (default pending, oldest first), and what each employee has waiting |
+| POST | `/collection-requests/:id/approve` | | saves the payment on the day it was collected (`R-0001`, `collectedBy`) |
+| POST | `/collection-requests/:id/reject` | `reason` | the loan does not change |
 | GET / PATCH | `/employees/:id` | any of the fields above (null removes) | |
 | POST | `/employees/:id/disable`, `/enable`, `/reset-password` | | disable and reset log the employee out everywhere |
 

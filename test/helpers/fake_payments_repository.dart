@@ -3,6 +3,7 @@ import 'package:hisabbook/features/documents/statement_models.dart';
 import 'package:hisabbook/features/loans/data/models/loan_preview.dart';
 import 'package:hisabbook/features/payments/data/models/payment_models.dart';
 import 'package:hisabbook/features/payments/domain/payments_repository.dart';
+import 'package:hisabbook/features/staff/data/models/staff_models.dart';
 
 /// In-memory PaymentsRepository: interest first (₹1,500 per kisht of loan A),
 /// then principal; refuses more than [due]; records every call.
@@ -268,6 +269,12 @@ class FakePaymentsRepository implements PaymentsRepository {
     ...entries,
     LedgerEntry(id: 'd1', type: LedgerType.disbursal, date: DateTime(2026, 12, 3), amount: 100000),
   ];
+
+  /// Employees' collections waiting on the loan.
+  List<StaffCollection> waiting = [];
+
+  @override
+  Future<List<StaffCollection>> waitingOnLoan(String loanId) async => waiting;
 
   final statementCalls = <String>[];
   Object? failStatementWith;

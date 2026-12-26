@@ -9,6 +9,8 @@ import 'package:hisabbook/core/network/dio_client.dart';
 import 'package:hisabbook/core/network/secure_storage.dart';
 import 'package:hisabbook/core/routes/app_routes.dart';
 import 'package:hisabbook/core/theme/app_theme.dart';
+import 'package:hisabbook/features/approvals/data/approvals_repository_impl.dart';
+import 'package:hisabbook/features/approvals/domain/approvals_repository.dart';
 import 'package:hisabbook/features/auth/data/auth_repository_impl.dart';
 import 'package:hisabbook/features/auth/presentation/cubits/auth_cubit.dart';
 import 'package:hisabbook/features/borrowers/data/borrowers_repository_impl.dart';
@@ -42,6 +44,7 @@ Map<String, dynamic> dashboardJson({List<Map<String, dynamic>>? recent}) => {
   'collectedToday': {'count': 1, 'amount': 3300},
   'collectedThisMonth': {'count': 4, 'amount': 15300},
   'givenThisMonth': {'count': 2, 'amount': 19500},
+  'collectionsWaiting': {'count': 7, 'amount': 9900},
   'recentLoans':
       recent ??
       [savedJson(overdueCount: 2, overdueAmount: 2200, daysOverdue: 2)],
@@ -124,7 +127,11 @@ class HomeServer {
       200,
       {
         'success': true,
-        'data': {'items': <dynamic>[], 'nextCursor': null},
+        'data': {
+          'items': <dynamic>[],
+          'nextCursor': null,
+          'waiting': <dynamic>[],
+        },
       },
     );
   }
@@ -160,6 +167,9 @@ Future<FakeAdapter> pumpHome(WidgetTester tester, HomeServer server) async {
         ),
         RepositoryProvider<ReportsRepository>(
           create: (_) => ReportsRepositoryImpl(client),
+        ),
+        RepositoryProvider<ApprovalsRepository>(
+          create: (_) => ApprovalsRepositoryImpl(client),
         ),
       ],
       child: BlocProvider(
@@ -287,10 +297,23 @@ void main() {
       );
       expect(badge('Collect Payment', '1'), findsOneWidget);
       expect(badge('Overdue', '2'), findsOneWidget);
+      expect(badge('Approvals', '7'), findsOneWidget);
       expect(find.text('Due This Week'), findsNothing);
       for (final tile in ['Add Borrower', 'Collect Payment', 'Borrowers', 'Overdue', 'PDF / Excel', 'Reports', 'Graphs', 'Employees']) {
         expect(find.text(tile), findsWidgets, reason: tile);
       }
+    });
+
+    testWidgets('Approvals opens the list; Home reloads on the way back', (
+      tester,
+    ) async {
+      final adapter = await pumpHome(tester, HomeServer());
+      await tester.tap(find.text('Approvals'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing is waiting for approval'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(dashboardCalls(adapter), 2);
     });
 
     testWidgets(
@@ -303,6 +326,8 @@ void main() {
           200,
           scrollable: homeList,
         );
+        await tester.drag(homeList, const Offset(0, -150)); // clear of the bottom bar
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Late'));
         await tester.pumpAndSettle();
         expect(find.text('Overdue'), findsWidgets); // by-date screen (client req. #2)

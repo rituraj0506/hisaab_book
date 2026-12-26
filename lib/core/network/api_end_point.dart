@@ -87,6 +87,11 @@ class ApiEndPoint {
       '/employees/$id/reset-password';
 
   // The employee's own side
+  static const String collectionRequests = '/collection-requests';
+  static String collectionApprove(String id) =>
+      '/collection-requests/$id/approve';
+  static String collectionReject(String id) =>
+      '/collection-requests/$id/reject';
   static const String staffHome = '/staff/home';
   static const String staffBorrowers = '/staff/borrowers';
   static String staffBorrower(String id) => '/staff/borrowers/$id';
