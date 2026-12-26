@@ -15,6 +15,7 @@ const ReceiptCounter = require('../payments/receipt_counter.model');
 const { checkPayable, planPayment, savePayment } = require('../payments/payment.service');
 const { todayInIndia } = require('../loans/loan.validation');
 const { LOAN_KIND } = require('../loans/engine');
+const { collectionRow } = require('../collections/collection.service');
 const CollectionRequest = require('./collection_request.model');
 
 const { REQUEST_STATUS } = CollectionRequest;
@@ -72,6 +73,20 @@ const findByKey = (user, idempotencyKey) =>
 /** Refuses what the lender could not approve, counting what already waits on this loan. */
 function assertFits(loan, input, waitingPaise) {
   checkPayable(loan, input.date);
+  // The due on the employee's screen does not go down until the lender approves, so the same EMI
+  // could be collected twice and the second one would pay the next EMI. An advance is only taken
+  // while nothing waits.
+  if (waitingPaise > 0 && input.purpose === 'kisht') {
+    const today = todayInIndia();
+    const row = collectionRow(loan, today, today);
+    const duePaise = row.overdue.amountPaise + row.dueToday.amountPaise;
+    if (waitingPaise + Math.round(input.amount * 100) > duePaise) {
+      throw ApiError.conflict(
+        `${toRupees(waitingPaise).toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 })} is already collected on this loan and waiting for approval. Together with it, this is more than what is due now. After your lender approves it, you can collect more.`,
+        { code: 'ALREADY_COLLECTED' },
+      );
+    }
+  }
   try {
     planPayment(loan, waitingPaise + Math.round(input.amount * 100), input.date, input.purpose);
   } catch (err) {
@@ -207,12 +222,17 @@ async function ownTotals(user) {
   return { collectedToday: total(r.today), waiting: total(r.waiting) };
 }
 
-/** Waiting on each loan (by any employee, so nobody collects twice): Map loanId -> paise. */
+/** Waiting on each loan (by any employee, so nobody collects twice): Map loanId -> { paise, penaltyPaise }. */
 async function waitingByLoan(ownerId, loanIds) {
   const rows = await CollectionRequest.find({ ownerId, loanId: { $in: loanIds }, status: REQUEST_STATUS.PENDING })
-    .select('loanId amountPaise').lean();
+    .select('loanId amountPaise purpose').lean();
   const out = new Map();
-  for (const r of rows) out.set(String(r.loanId), (out.get(String(r.loanId)) ?? 0) + r.amountPaise);
+  for (const r of rows) {
+    const t = out.get(String(r.loanId)) ?? { paise: 0, penaltyPaise: 0 };
+    t.paise += r.amountPaise;
+    if (r.purpose === 'penalty') t.penaltyPaise += r.amountPaise;
+    out.set(String(r.loanId), t);
+  }
   return out;
 }
 

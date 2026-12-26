@@ -36,7 +36,7 @@ async function openLoans(user, borrowerIds, today) {
   return loans.map((loan) => ({ loan, row: collectionRow(loan, today, today) }));
 }
 
-function borrowerItem(b, loans) {
+function borrowerItem(b, loans, waiting) {
   const rows = loans.map((l) => l.row);
   const next = rows.map((r) => r.loan.nextDue?.dueOn).filter(Boolean).sort()[0];
   return {
@@ -53,6 +53,8 @@ function borrowerItem(b, loans) {
     },
     penaltyDue: toRupees(sum(rows, (r) => r.penaltyPaise)),
     nextDueOn: next ?? null,
+    // Already collected, not approved yet (not taken off the amounts above).
+    waiting: toRupees(sum(loans, (l) => waiting.get(String(l.loan._id))?.paise ?? 0)),
   };
 }
 
@@ -60,9 +62,10 @@ async function allItems(user) {
   const today = todayInIndia();
   const borrowers = await Borrower.find(assigned(user)).select('name mobile address').lean();
   const loans = await openLoans(user, borrowers.map((b) => b._id), today);
+  const waiting = await waitingByLoan(user.ownerId, loans.map((l) => l.loan._id));
   const byBorrower = new Map(borrowers.map((b) => [String(b._id), []]));
   for (const l of loans) byBorrower.get(String(l.loan.borrowerId)).push(l);
-  return { today, items: borrowers.map((b) => borrowerItem(b, byBorrower.get(String(b._id)))) };
+  return { today, items: borrowers.map((b) => borrowerItem(b, byBorrower.get(String(b._id)), waiting)) };
 }
 
 /** The employee's home: their switches, and the totals when Overview is on. */
@@ -100,7 +103,7 @@ async function listBorrowers(user, { view }) {
   return { asOf: today, view, items: list };
 }
 
-function loanItem({ loan, row }, today, waitingPaise) {
+function loanItem({ loan, row }, today, waiting) {
   const l = row.loan;
   const byaj = l.kind === LOAN_KIND.BYAJ;
   return {
@@ -119,7 +122,8 @@ function loanItem({ loan, row }, today, waitingPaise) {
       : duesOf(loan, null, addDays(today, -1), today).map((d) => ({ dueOn: d.dueOn, amount: toRupees(d.leftPaise) })),
     penaltyDue: toRupees(row.penaltyPaise),
     // Already collected, not approved yet (not taken off the amounts above).
-    waiting: toRupees(waitingPaise ?? 0),
+    waiting: toRupees(waiting?.paise ?? 0),
+    waitingPenalty: toRupees(waiting?.penaltyPaise ?? 0), // the part of it that is penalty
     // The earliest day a collection can have.
     collectFrom: (loan.lastPaymentOn ?? loan.startDate).toISOString().slice(0, 10),
   };
@@ -133,7 +137,7 @@ async function getBorrower(user, borrowerId) {
   const waiting = await waitingByLoan(user.ownerId, loans.map((l) => l.loan._id));
   const a = b.address ?? {};
   return {
-    ...borrowerItem(b, loans),
+    ...borrowerItem(b, loans, waiting),
     canCollect: user.permissions.collectPayment,
     address: {
       line: a.line ?? null,

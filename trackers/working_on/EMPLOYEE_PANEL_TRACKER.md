@@ -74,7 +74,8 @@ Rules:
 3. The payment keeps the **collection date**, not the approval date.
 4. Oldest first per loan. If a request can no longer be saved (e.g. the lender recorded a later
    payment), the lender sees why; the request stays pending so it can be rejected or resolved.
-5. Pending requests of the loan count against what is due, so two cannot add up to too much.
+5. Pending requests of the loan count against what is due **now** (late + today), so the same EMI is not
+   collected twice. An advance can be collected only while nothing waits on the loan.
 6. While a loan has pending requests it cannot be settled, cancelled or corrected; the message says
    why. If the lender collects directly, the app warns that a request is waiting (double entry).
 7. The same request sent twice (weak network) is saved once (`Idempotency-Key`, as payments do).
@@ -286,3 +287,15 @@ Take a database backup (`npm run backup`) before each deploy. Tests use the in-m
   payment, the waiting one cannot be approved: undo that payment or reject the collection. The reason
   of a rejection is shown to the employee; the reason of an undo is not. Approving is one by one: an
   "approve all of this employee" button is not built.
+- 26 Dec 2026: Feature 5 committed by the owner (5a7e48a). Asked by the owner: the Home tile now says
+  "Employee" (one line), and the Add / Edit employee page is redesigned like the borrower form: live
+  card on top, sections, designation chips, feature rows with icons, Save always in sight, asks before
+  leaving with unsaved changes. No backend change. App 475 (1 skipped), analyzer clean. Not yet seen
+  on a phone.
+- 26 Dec 2026: Owner's phone test found **the same due collected and approved twice**. Cause: waiting
+  collections were checked against all that is left on the loan, so the second one was taken as an
+  advance on the next EMI. Fixed on the server (rule 5, `ALREADY_COLLECTED`); the app offers only what is
+  still due, hides Collect when all of it waits, and shows waiting money on the home and lists. Data
+  already approved twice is not changed: the lender undoes the extra payment in the loan. After an
+  approval the next EMI can be collected in advance, as before. Redesigned as asked: employee cards and
+  sheet, login, reset password, turn off login and "Select how many" popups, the employee's home.

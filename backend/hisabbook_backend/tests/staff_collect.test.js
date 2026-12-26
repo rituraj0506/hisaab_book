@@ -76,15 +76,43 @@ test('collect: receipt C-0001, waiting; the lender sees no change anywhere', asy
 
 test('too much, counting what waits: refused without saying how much is left; no number used', async () => {
   const { e, loan } = await setup();
-  expect((await collect(e, loan.id, { amount: 6000 })).status).toBe(201);
-  const over = await collect(e, loan.id, { amount: 5000.01 });
+  const over = await collect(e, loan.id, { amount: 11000.01 });
   expect(over.status).toBe(400);
-  expect(over.body.message).toBe('This is more than what is left to pay on this loan, counting the collections waiting for approval. Check the amount.');
+  expect(over.body.message).toBe('This is more than what is left to pay on this loan. Check the amount.');
   const penalty = await collect(e, loan.id, { amount: 101, purpose: 'penalty' });
   expect([penalty.status, penalty.body.message]).toEqual([400, 'This is more than the penalty due. Check the amount.']);
   expect(JSON.stringify([over.body, penalty.body])).not.toMatch(/\d{3,}\.\d\d|11000|₹|interest|principal/i);
-  const exact = await collect(e, loan.id, { amount: 5000 });
-  expect([exact.status, exact.body.data.collection.receiptNo]).toEqual([201, 'C-0002']);
+  const exact = await collect(e, loan.id, { amount: 11000 }); // an advance, nothing waiting
+  expect([exact.status, exact.body.data.collection.receiptNo]).toEqual([201, 'C-0001']);
+});
+
+test('the same due is not collected twice: refused while the first one waits, free again after', async () => {
+  const { owner, e, borrower, loan } = await setup(); // 6 600 due now, 100 penalty
+  const first = (await collect(e, loan.id, { amount: 6600 })).body.data.collection;
+  for (const amount of [6600, 1]) {
+    const again = await collect(e, loan.id, { amount });
+    expect([again.status, again.body.code]).toEqual([409, 'ALREADY_COLLECTED']);
+    expect(again.body.message).toMatch(/^₹6,600 is already collected on this loan and waiting/);
+  }
+  // The penalty is its own due, and is not taken twice either.
+  expect((await collect(e, loan.id, { amount: 100, purpose: 'penalty' })).status).toBe(201);
+  expect((await collect(e, loan.id, { amount: 100, purpose: 'penalty' })).status).toBe(400);
+  const seen = (await as(e, 'get', `/staff/borrowers/${borrower.id}`)).body.data.borrower;
+  expect(seen.loans[0]).toMatchObject({ waiting: 6700, waitingPenalty: 100 });
+  expect((await as(e, 'get', '/staff/borrowers?view=all')).body.data.items[0].waiting).toBe(6700);
+  expect(await count()).toBe(2);
+
+  // Rejected: the due can be collected, also in parts, but never above it.
+  await as(owner, 'post', `/collection-requests/${first.id}/reject`, { reason: 'Cash not received' });
+  const part = (await collect(e, loan.id, { amount: 6000 })).body.data.collection;
+  expect((await collect(e, loan.id, { amount: 600.01 })).status).toBe(409);
+  const rest = (await collect(e, loan.id, { amount: 600 })).body.data.collection;
+  // Approved: the next EMI can be taken early.
+  for (const c of [part, rest]) {
+    expect((await as(owner, 'post', `/collection-requests/${c.id}/approve`)).status).toBe(200);
+  }
+  expect((await collect(e, loan.id, { amount: 2200 })).status).toBe(201);
+  expect((await collect(e, loan.id, { amount: 2200 })).status).toBe(409);
 });
 
 test('double tap and weak network: one collection; the same key for another amount is refused', async () => {
@@ -98,11 +126,11 @@ test('double tap and weak network: one collection; the same key for another amou
   expect([other.status, other.body.code]).toEqual([409, 'COLLECTION_ALREADY_SAVED']);
 });
 
-test('at the same moment: together never more than is left, numbers differ', async () => {
+test('at the same moment: together never more than is due', async () => {
   const { e, loan } = await setup();
   const all = await Promise.all([1, 2, 3].map(() => collect(e, loan.id, { amount: 5000 })));
-  expect(all.map((r) => r.status).sort()).toEqual([201, 201, 400]);
-  expect((await list(e)).items.map((i) => i.receiptNo).sort()).toEqual(['C-0001', 'C-0002']);
+  expect(all.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+  expect((await list(e)).items.map((i) => i.receiptNo)).toEqual(['C-0001']);
 });
 
 test('refused: future or too early date, bad amount, closed loan, not assigned, switched off', async () => {

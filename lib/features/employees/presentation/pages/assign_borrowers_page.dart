@@ -8,6 +8,7 @@ import '../../../borrowers/domain/borrowers_repository.dart';
 import '../../../borrowers/presentation/widgets/borrowers_empty_state.dart';
 import '../../data/models/employee_model.dart';
 import '../../domain/employees_repository.dart';
+import '../widgets/popup_card.dart';
 import 'employees_page.dart' show borrowersText;
 
 enum _Show { unassigned, theirs, all }
@@ -92,7 +93,7 @@ class _AssignBorrowersPageState extends State<AssignBorrowersPage> {
   Future<void> _pickFirst(List<BorrowerModel> list) async {
     final n = await showDialog<int>(
       context: context,
-      builder: (_) => _HowManyDialog(max: list.length),
+      builder: (_) => _HowManyDialog(max: list.length, name: _e.name),
     );
     if (n == null || !mounted) return;
     setState(
@@ -109,35 +110,20 @@ class _AssignBorrowersPageState extends State<AssignBorrowersPage> {
     final messenger = ScaffoldMessenger.of(context);
     final repository = context.read<EmployeesRepository>();
     if (moving > 0 || taking) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(
-            taking
-                ? 'Take back ${borrowersText(picked.length)}?'
-                : 'Move from other employees?',
-          ),
-          content: Text(
-            taking
-                ? '${_e.name} will no longer see them.'
-                : 'With another employee now: $moving of ${picked.length}. '
-                      'They will move to ${_e.name}, and the other employee '
-                      'will no longer see them.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(taking ? 'Take back' : 'Move'),
-            ),
-          ],
-        ),
+      final ok = await PopupCard.confirm(
+        context,
+        icon: taking ? Icons.undo_rounded : Icons.swap_horiz_rounded,
+        title: taking
+            ? 'Take back ${borrowersText(picked.length)}?'
+            : 'Move from other employees?',
+        message: taking
+            ? '${_e.name} will no longer see them.'
+            : 'With another employee now: $moving of ${picked.length}. '
+                  'They will move to ${_e.name}, and the other employee '
+                  'will no longer see them.',
+        action: taking ? 'Take back' : 'Move',
       );
-      if (ok != true || !mounted) return;
+      if (!ok || !mounted) return;
     }
     setState(() => _saving = true);
     String text;
@@ -312,9 +298,10 @@ class _AssignBorrowersPageState extends State<AssignBorrowersPage> {
 }
 
 class _HowManyDialog extends StatefulWidget {
-  const _HowManyDialog({required this.max});
+  const _HowManyDialog({required this.max, required this.name});
 
   final int max;
+  final String name;
 
   @override
   State<_HowManyDialog> createState() => _HowManyDialogState();
@@ -339,35 +326,96 @@ class _HowManyDialogState extends State<_HowManyDialog> {
     }
   }
 
+  void _set(int n) => setState(() {
+    _error = null;
+    _text.text = '$n';
+  });
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Select how many?'),
-    content: TextField(
-      key: const Key('how-many'),
-      controller: _text,
-      autofocus: true,
-      keyboardType: TextInputType.number,
-      inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(5),
+  Widget build(BuildContext context) {
+    final max = widget.max;
+    final now = int.tryParse(_text.text) ?? 0;
+    Widget step(IconData icon, String tip, int to) => IconButton.filledTonal(
+      tooltip: tip,
+      onPressed: to < 1 || to > max ? null : () => _set(to),
+      icon: Icon(icon),
+    );
+    return PopupCard(
+      icon: Icons.checklist_rounded,
+      title: 'Select how many?',
+      message:
+          'For ${widget.name}, from the top of the list of '
+          '${borrowersText(max)}',
+      action: 'Select',
+      onAction: _done,
+      children: [
+        Row(
+          children: [
+            step(Icons.remove_rounded, 'One less', now - 1),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                key: const Key('how-many'),
+                controller: _text,
+                autofocus: true,
+                textAlign: TextAlign.center,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(5),
+                ],
+                onChanged: (_) => setState(() => _error = null),
+                onSubmitted: (_) => _done(),
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primary,
+                ),
+                decoration: const InputDecoration(
+                  hintText: '0',
+                  fillColor: AppColors.primarySoft,
+                  contentPadding: EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            step(Icons.add_rounded, 'One more', now + 1),
+          ],
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.danger,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        const SizedBox(height: 14),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final n in [10, 25, 50, 100].where((n) => n < max))
+              ChoiceChip(
+                label: Text('$n'),
+                showCheckmark: false,
+                selected: now == n,
+                onSelected: (_) => _set(n),
+              ),
+            ChoiceChip(
+              label: Text('All $max'),
+              showCheckmark: false,
+              selected: now == max,
+              onSelected: (_) => _set(max),
+            ),
+          ],
+        ),
       ],
-      onSubmitted: (_) => _done(),
-      decoration: InputDecoration(
-        labelText: 'From the top of the list',
-        hintText: 'e.g. 50',
-        errorText: _error,
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-        onPressed: _done,
-        child: const Text('Select'),
-      ),
-    ],
-  );
+    );
+  }
 }

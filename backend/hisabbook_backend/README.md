@@ -41,7 +41,7 @@ The server refuses to start if a setting is missing or invalid.
 | GET / POST | `/employees` | `name, mobile, designation?, address?, joinedOn?, permissions?` | lender only; POST answers with the temporary password (shown once) |
 | POST | `/employees/assign` | `borrowerIds[], employeeId` (null = nobody) | borrowers with all their loans; moves them from another employee |
 | GET | `/staff/home`, `/staff/borrowers?view=all\|today\|overdue`, `/staff/borrowers/:id` | | employee only: assigned borrowers, EMIs due and late; never interest, principal or the total left |
-| POST | `/staff/loans/:loanId/collections` | `amount, date?, mode, purpose?, note?`, header `Idempotency-Key` | employee only: money collected, receipt `C-0001`; waits for the lender, the loan does not change |
+| POST | `/staff/loans/:loanId/collections` | `amount, date?, mode, purpose?, note?`, header `Idempotency-Key` | employee only: money collected, receipt `C-0001`; waits for the lender, the loan does not change. While one waits, no more than what is due now in all (`ALREADY_COLLECTED`) |
 | GET | `/staff/collections?status=&before=` | | the employee's own collections, newest first |
 | POST | `/staff/collections/:id/cancel` | | only while pending |
 | GET | `/collection-requests?status=&employeeId=&loanId=&cursor=` | | lender only: employees' collections (default pending, oldest first), and what each employee has waiting |

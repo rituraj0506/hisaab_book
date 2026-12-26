@@ -160,6 +160,9 @@ void main() {
         find.byKey(const Key('employee-designation')),
         'Collection agent',
       );
+      // Typing scrolls the form to the field; let that finish first.
+      await tester.pumpAndSettle();
+      expect(find.text('Please fix the highlighted fields'), findsNothing);
       await tapLow(tester, find.byKey(const Key('permission-addBorrower')));
       await tester.pump();
       await tapLow(tester, find.text('Add and make login'));
@@ -224,7 +227,37 @@ void main() {
         find.text('This mobile number already has an account.'),
         findsOneWidget,
       );
-      expect(find.text('Suresh'), findsOneWidget);
+      expect(find.text('Suresh'), findsNWidgets(2)); // field and card
+    });
+
+    testWidgets('form: card follows, designation chip, leaving asks first', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        route: AppRoutes.employees,
+        (_) => ok({'items': <dynamic>[]}),
+      );
+      await tester.tap(find.text('Add employee'));
+      await tester.pumpAndSettle();
+      expect(find.text('Employee name'), findsOneWidget);
+      expect(find.text('3 of 4 features on'), findsOneWidget);
+      await tapLow(tester, find.text('Field officer'));
+      await tapLow(tester, find.byKey(const Key('permission-overdue')));
+      await tester.pumpAndSettle();
+      expect(find.text('+91 ·····  ·  Field officer'), findsOneWidget);
+      expect(find.text('2 of 4 features on'), findsOneWidget);
+
+      await tapLow(tester, find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add and make login'), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.text('No employees yet'), findsOneWidget);
     });
 
     testWidgets('edit sends every field; a cleared one as null', (

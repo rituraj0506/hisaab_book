@@ -163,7 +163,12 @@ void main() {
     await tester.enterText(find.byKey(const Key('how-many')), '201');
     await tap(tester, 'Select');
     expect(find.text('Enter 1 to 200'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('how-many')), '50');
+    await tap(tester, '50'); // quick choice
+    await tester.tap(find.byTooltip('One more'));
+    await tester.pump();
+    expect(find.text('51'), findsOneWidget);
+    await tester.tap(find.byTooltip('One less'));
+    await tester.pump();
     await tap(tester, 'Select');
     await tap(tester, 'Assign 50 borrowers');
 

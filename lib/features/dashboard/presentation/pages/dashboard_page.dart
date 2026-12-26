@@ -111,7 +111,7 @@ class DashboardPage extends StatelessWidget {
           onTap: () => GraphsPage.open(context),
         ),
         FeatureItem(
-          label: 'Employees',
+          label: 'Employee',
           icon: Icons.badge_rounded,
           color: const Color(0xFFB45309),
           onTap: () => EmployeesPage.open(context),

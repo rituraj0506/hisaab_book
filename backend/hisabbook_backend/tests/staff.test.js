@@ -62,7 +62,7 @@ test('home and lists: only assigned borrowers; late, due today and next', async 
   expect(all.items.map((b) => b.id)).toEqual([fine.id, late.id]); // A to Z
   expect(all.items[1]).toEqual({
     id: late.id, name: 'Late Person', mobile: late.mobile, village: 'Rampur', openLoans: 1,
-    dueToday: 2200, late: { amount: 4400, count: 2, days: 14 }, penaltyDue: 100, nextDueOn: TODAY,
+    dueToday: 2200, late: { amount: 4400, count: 2, days: 14 }, penaltyDue: 100, nextDueOn: TODAY, waiting: 0,
   });
   expect(all.items[0]).toMatchObject({ dueToday: 0, late: { amount: 0, count: 0, days: 0 }, nextDueOn: addDays(TODAY, 4) });
   for (const view of ['today', 'overdue']) {
@@ -80,7 +80,7 @@ test("one borrower: address, EMI, each late EMI; the same amounts as the lender'
     id: lateLoan.id, loanNumber: lateLoan.loanNumber, kind: 'emi', frequency: 'weekly', emiAmount: 2200,
     dueToday: 2200, nextDue: { dueOn: TODAY, amount: 2200 }, late: { amount: 3400, count: 2, days: 14 },
     lateEmis: [{ dueOn: addDays(TODAY, -14), amount: 1200 }, { dueOn: addDays(TODAY, -7), amount: 2200 }],
-    penaltyDue: 100, waiting: 0, collectFrom: TODAY,
+    penaltyDue: 100, waiting: 0, waitingPenalty: 0, collectFrom: TODAY,
   });
   const forLender = (await data(owner, `/loans/${lateLoan.id}`)).loan;
   expect([loan.late.amount, loan.late.days, loan.penaltyDue, loan.nextDue.amount]).toEqual([

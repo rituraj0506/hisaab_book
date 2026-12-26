@@ -68,6 +68,7 @@ void main() {
   late List<Map<String, dynamic>> saved;
   late bool canCollect;
   late num waiting;
+  late num waitingPenalty;
 
   (int, Map<String, dynamic>) server(RequestOptions o) {
     if (o.path == '/staff/loans/l1/collections') return onCollect(o);
@@ -96,7 +97,12 @@ void main() {
         ...lateDetails,
         'canCollect': canCollect,
         'loans': [
-          {...loan, 'waiting': waiting, 'collectFrom': '2026-12-04'},
+          {
+            ...loan,
+            'waiting': waiting,
+            'waitingPenalty': waitingPenalty,
+            'collectFrom': '2026-12-04',
+          },
         ],
       },
     });
@@ -139,6 +145,7 @@ void main() {
     saved = [];
     canCollect = true;
     waiting = 0;
+    waitingPenalty = 0;
     onCollect = (o) =>
         ok({'collection': collectionJson(amount: (o.data as Map)['amount'])});
   });
@@ -211,6 +218,30 @@ void main() {
     expect(find.text('Waiting for approval'), findsOneWidget);
     await tap(tester, 'Collect');
     expect(find.textContaining('₹2,200 was already collected'), findsOneWidget);
+    // Only what is not collected yet is offered, not the whole due again.
+    expect(find.text('Still due ₹3,400'), findsOneWidget);
+    expect(find.text('Late + today ₹5,600'), findsNothing);
+  });
+
+  testWidgets('the due is collected and waits: only the penalty can be taken', (
+    tester,
+  ) async {
+    waiting = 5600;
+    await pump(tester, borrowerPage);
+    await tap(tester, 'Collect');
+    await tap(tester, 'Penalty ₹100');
+    await tap(tester, 'Collect ₹100');
+    expect((posts().single.data as Map)['purpose'], 'penalty');
+  });
+
+  testWidgets('all of it waits: no Collect button until it is approved', (
+    tester,
+  ) async {
+    waiting = 5700;
+    waitingPenalty = 100;
+    await pump(tester, borrowerPage);
+    expect(find.text('Collect'), findsNothing);
+    expect(find.textContaining('Already collected.'), findsOneWidget);
   });
 
   testWidgets('switched off by the lender: no Collect button', (tester) async {

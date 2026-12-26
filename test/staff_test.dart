@@ -78,6 +78,7 @@ class StaffServer {
         'home': {
           'permissions': on,
           'borrowers': 2,
+          'waiting': {'count': 1, 'amount': 500},
           'overview': on['overview']!
               ? {
                   'dueToday': {'count': 1, 'amount': 2200},
@@ -140,6 +141,12 @@ void main() {
     await pump(tester);
     expect(find.text('₹2,200'), findsOneWidget);
     expect(find.text('₹3,400'), findsOneWidget);
+    expect(find.text('₹5,600'), findsOneWidget); // both together
+    expect(find.text('To be approved'), findsOneWidget);
+    expect(
+      find.text('Your ₹500 waiting for approval is not taken off yet'),
+      findsOneWidget,
+    );
     for (final t in ['My borrowers', 'Overdue']) {
       expect(find.text(t), findsOneWidget);
     }

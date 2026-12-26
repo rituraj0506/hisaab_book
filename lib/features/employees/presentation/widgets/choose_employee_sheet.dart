@@ -118,7 +118,7 @@ class _ChooseEmployeeSheetState extends State<ChooseEmployeeSheet> {
                 : TextButton(onPressed: _load, child: const Text('Try again'))
           else ...[
             if (employees.isEmpty)
-              const Text('No employees yet. Add them in Home, Employees.'),
+              const Text('No employees yet. Add them in Home, Employee.'),
             for (final e in employees)
               row(e.name, e.designation ?? '+91 ${e.mobile}', e.id),
             if (current != null) row('Nobody', 'Take back from them', null),

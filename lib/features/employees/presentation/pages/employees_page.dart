@@ -8,6 +8,7 @@ import '../../../borrowers/presentation/widgets/borrowers_empty_state.dart';
 import '../../data/models/employee_model.dart';
 import '../cubits/employees_cubit.dart';
 import '../widgets/employee_login_dialog.dart';
+import '../widgets/popup_card.dart';
 import 'assign_borrowers_page.dart';
 import 'employee_form_page.dart';
 
@@ -55,15 +56,24 @@ class EmployeesPage extends StatelessWidget {
           return '${e.name} can log in again';
         });
       case _Action.turnOff:
-        final ok = await _confirm(
+        final ok = await PopupCard.confirm(
           context,
+          icon: Icons.power_settings_new_rounded,
+          color: AppColors.danger,
           title: 'Turn off login?',
-          text:
-              '${e.name} will be logged out at once and cannot log in until '
-              'you turn it on again.'
-              '${e.borrowers == 0 ? '' : ' ${borrowersText(e.borrowers)} '
-                        'will still be with them; give them to someone else.'}',
-          button: 'Turn off',
+          message: '${e.name} cannot use the app until you turn it on again.',
+          action: 'Turn off',
+          children: [
+            PopupPoints([
+              (Icons.logout_rounded, 'Logged out from their phone at once'),
+              if (e.borrowers > 0)
+                (
+                  Icons.groups_rounded,
+                  '${borrowersText(e.borrowers)} will still be with them; '
+                      'give them to someone else',
+                ),
+            ]),
+          ],
         );
         if (!ok || !context.mounted) return;
         await _try(context, () async {
@@ -71,13 +81,22 @@ class EmployeesPage extends StatelessWidget {
           return '${e.name} is logged out';
         });
       case _Action.reset:
-        final ok = await _confirm(
+        final ok = await PopupCard.confirm(
           context,
+          icon: Icons.lock_reset_rounded,
           title: 'Reset password?',
-          text:
-              '${e.name} will be logged out, and you get a new temporary '
-              'password to share.',
-          button: 'Reset',
+          message: 'For ${e.name} · +91 ${e.mobile}',
+          action: 'Reset',
+          children: const [
+            PopupPoints([
+              (Icons.logout_rounded, 'Logged out; the old password stops'),
+              (Icons.key_rounded, 'You get a new temporary password to share'),
+              (
+                Icons.lock_rounded,
+                'They set their own password when they log in',
+              ),
+            ]),
+          ],
         );
         if (!ok || !context.mounted) return;
         EmployeeLogin? login;
@@ -90,35 +109,6 @@ class EmployeesPage extends StatelessWidget {
         }
     }
   }
-
-  Future<bool> _confirm(
-    BuildContext context, {
-    required String title,
-    required String text,
-    required String button,
-  }) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(title),
-          content: Text(text),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.danger,
-                minimumSize: const Size(0, 40),
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(button),
-            ),
-          ],
-        ),
-      ) ??
-      false;
 
   /// Runs [change]; shows its message, or the error.
   Future<void> _try(
@@ -175,7 +165,7 @@ class EmployeesPage extends StatelessWidget {
                 // Room for the button below the last one.
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
                 itemCount: state.items.length + 1,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
                 itemBuilder: (context, i) => i == 0
                     ? _Unassigned(count: state.unassigned)
                     : _EmployeeTile(
@@ -199,14 +189,35 @@ class _Unassigned extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      count == 0
-          ? 'Every borrower has an employee.'
-          : '${borrowersText(count)} not assigned. Open an employee to assign.',
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: count == 0 ? AppColors.textMuted : AppColors.byaj,
+    final done = count == 0;
+    final color = done ? AppColors.success : AppColors.byaj;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: done ? AppColors.successSoft : AppColors.byajSoft,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            done ? Icons.verified_rounded : Icons.person_search_rounded,
+            color: color,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              done
+                  ? 'Every borrower has an employee.'
+                  : '${borrowersText(count)} not assigned. '
+                        'Open an employee to assign.',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -231,13 +242,24 @@ class _StatusChip extends StatelessWidget {
         color: back,
         borderRadius: BorderRadius.circular(99),
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
-          color: color,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.circle, size: 7, color: color),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -252,63 +274,100 @@ class _EmployeeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = employee;
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFEDEFF5)),
+    Widget fact(IconData icon, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: AppColors.textMuted),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F0F172A),
+            blurRadius: 16,
+            offset: Offset(0, 5),
+          ),
+        ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: AppColors.primarySoft,
-                child: Text(
-                  AppTheme.initials(e.name),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 10, 14),
+                child: Row(
                   children: [
-                    Text(
-                      e.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                    EmployeeAvatar(name: e.name, active: e.active),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            e.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          if (e.designation != null)
+                            Text(
+                              e.designation!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          const SizedBox(height: 7),
+                          _StatusChip(employee: e),
+                        ],
                       ),
                     ),
-                    Text(
-                      [
-                        ?e.designation,
-                        '+91 ${e.mobile}',
-                        borrowersText(e.borrowers),
-                      ].join('\n'),
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textMuted,
-                      ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.textMuted,
                     ),
-                    const SizedBox(height: 6),
-                    _StatusChip(employee: e),
                   ],
                 ),
               ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.textMuted,
+              Container(
+                color: const Color(0xFFF8F9FC),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 11,
+                ),
+                child: Wrap(
+                  spacing: 20,
+                  runSpacing: 6,
+                  children: [
+                    fact(Icons.phone_iphone_rounded, '+91 ${e.mobile}'),
+                    fact(Icons.groups_rounded, borrowersText(e.borrowers)),
+                  ],
+                ),
               ),
             ],
           ),
@@ -326,88 +385,217 @@ class _EmployeeSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = employee;
+    final canUse = EmployeePermission.values
+        .where(e.permissions.contains)
+        .map((p) => p.label)
+        .join(', ');
     final lines = [
-      ('Mobile (login)', '+91 ${e.mobile}'),
-      if (e.designation != null) ('Designation', e.designation!),
-      if (e.address != null) ('Address', e.address!),
-      if (e.joinedOn != null) ('Joined', AppTheme.date(e.joinedOn!)),
+      (Icons.phone_iphone_rounded, 'Mobile (login)', '+91 ${e.mobile}'),
+      if (e.address != null)
+        (Icons.location_on_outlined, 'Address', e.address!),
+      if (e.joinedOn != null)
+        (Icons.calendar_month_outlined, 'Joined', AppTheme.date(e.joinedOn!)),
       (
+        Icons.login_rounded,
         'Last login',
         e.lastLoginAt == null ? 'Never' : AppTheme.dateTime(e.lastLoginAt!),
       ),
+      (Icons.tune_rounded, 'Can use', canUse.isEmpty ? 'My borrowers' : canUse),
     ];
-    Widget button(String text, IconData icon, _Action action, {Color? color}) =>
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: OutlinedButton.icon(
-            onPressed: () => Navigator.pop(context, action),
-            style: color == null
-                ? null
-                : OutlinedButton.styleFrom(foregroundColor: color),
-            icon: Icon(icon),
-            label: Text(text),
-          ),
-        );
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            e.name,
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 6),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _StatusChip(employee: e),
-          ),
-          const SizedBox(height: 12),
-          for (final (label, value) in lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 120,
-                    child: Text(
-                      label,
-                      style: const TextStyle(color: AppColors.textMuted),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      value,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(99),
               ),
             ),
-          const SizedBox(height: 8),
-          if (e.active || e.borrowers > 0)
-            button(
-              e.active
-                  ? 'Assign borrowers (${e.borrowers})'
-                  : 'Their borrowers (${e.borrowers})',
-              Icons.groups_rounded,
-              _Action.borrowers,
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              EmployeeAvatar(name: e.name, size: 62, active: e.active),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      e.name,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    if (e.designation != null)
+                      Text(
+                        e.designation!,
+                        style: const TextStyle(color: AppColors.textMuted),
+                      ),
+                    const SizedBox(height: 7),
+                    _StatusChip(employee: e),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8F9FC),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFE6E8F0)),
             ),
-          button('Edit details', Icons.edit_rounded, _Action.edit),
-          if (e.active) ...[
-            button('Reset password', Icons.lock_reset_rounded, _Action.reset),
-            button(
-              'Turn off login',
-              Icons.block_rounded,
-              _Action.turnOff,
+            child: Column(
+              children: [
+                for (final (icon, label, value) in lines)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(icon, size: 18, color: AppColors.textMuted),
+                        const SizedBox(width: 10),
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Text(
+                            value,
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (e.active || e.borrowers > 0)
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(context, _Action.borrowers),
+              icon: const Icon(Icons.groups_rounded),
+              label: Text(
+                e.active
+                    ? 'Assign borrowers (${e.borrowers})'
+                    : 'Their borrowers (${e.borrowers})',
+              ),
+            ),
+          const SizedBox(height: 6),
+          const _ActionRow(
+            icon: Icons.edit_rounded,
+            color: Color(0xFF0284C7),
+            title: 'Edit details',
+            hint: 'Name, mobile, and what they can use',
+            action: _Action.edit,
+          ),
+          if (e.active) ...const [
+            _ActionRow(
+              icon: Icons.lock_reset_rounded,
+              color: AppColors.byaj,
+              title: 'Reset password',
+              hint: 'Makes a new temporary password',
+              action: _Action.reset,
+            ),
+            _ActionRow(
+              icon: Icons.power_settings_new_rounded,
               color: AppColors.danger,
+              title: 'Turn off login',
+              hint: 'Logs them out until you turn it on',
+              action: _Action.turnOff,
             ),
           ] else
-            button('Turn on login', Icons.check_circle_outline, _Action.turnOn),
+            const _ActionRow(
+              icon: Icons.check_circle_rounded,
+              color: AppColors.success,
+              title: 'Turn on login',
+              hint: 'They can use the app again',
+              action: _Action.turnOn,
+            ),
         ],
       ),
     );
   }
+}
+
+/// One thing to do in the employee's sheet, which closes with [action].
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.hint,
+    required this.action,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String hint;
+  final _Action action;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(14),
+    onTap: () => Navigator.pop(context, action),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, size: 22, color: color),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: action == _Action.turnOff ? color : null,
+                  ),
+                ),
+                Text(
+                  hint,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+        ],
+      ),
+    ),
+  );
 }

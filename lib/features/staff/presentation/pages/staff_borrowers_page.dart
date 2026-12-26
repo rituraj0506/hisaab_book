@@ -140,6 +140,11 @@ class _Tile extends StatelessWidget {
               ),
             if (b.dueToday > 0)
               line('Due today ${inr(b.dueToday)}', AppColors.success),
+            if (b.waiting > 0)
+              line(
+                'Collected ${inr(b.waiting)}, waiting for approval',
+                AppColors.byaj,
+              ),
             if (late.amount == 0 && b.dueToday == 0)
               Text(
                 b.openLoans == 0

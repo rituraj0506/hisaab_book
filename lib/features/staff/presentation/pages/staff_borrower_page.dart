@@ -154,8 +154,51 @@ class _LoanBox extends StatelessWidget {
           ),
         if (l.penaltyDue > 0)
           _Line('Penalty', inr(l.penaltyDue), color: AppColors.byaj),
-        if (l.waiting > 0) _Line('Waiting for approval', inr(l.waiting)),
-        if (borrower.canCollect)
+        if (l.waiting > 0)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.byajSoft,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.hourglass_top_rounded,
+                  size: 20,
+                  color: AppColors.byaj,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Waiting for approval',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.byaj,
+                    ),
+                  ),
+                ),
+                Text(
+                  inr(l.waiting),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.byaj,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (borrower.canCollect && l.emiCollected && l.penaltyStillDue == 0)
+          const Padding(
+            padding: EdgeInsets.only(top: 10),
+            child: Text(
+              'Already collected. You can collect again after your lender '
+              'approves it.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+          )
+        else if (borrower.canCollect)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: FilledButton.icon(

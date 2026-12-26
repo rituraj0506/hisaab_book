@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:equatable/equatable.dart';
 
 import '../../../borrowers/data/models/borrower_model.dart'
@@ -120,6 +122,7 @@ class StaffBorrower extends Equatable {
     this.address = const BorrowerAddress(),
     this.loans = const [],
     this.canCollect = false,
+    this.waiting = 0,
   });
 
   factory StaffBorrower.fromJson(Map<String, dynamic> json) => StaffBorrower(
@@ -138,6 +141,7 @@ class StaffBorrower extends Equatable {
         StaffLoan.fromJson(l as Map<String, dynamic>),
     ],
     canCollect: json['canCollect'] == true,
+    waiting: _num(json['waiting']),
   );
 
   final String id;
@@ -156,6 +160,9 @@ class StaffBorrower extends Equatable {
 
   /// The lender has Collect payment switched on.
   final bool canCollect;
+
+  /// Collected on all their loans but not approved yet.
+  final double waiting;
 
   bool matches(String query) {
     final q = query.trim().toLowerCase();
@@ -179,6 +186,7 @@ class StaffBorrower extends Equatable {
     address,
     loans,
     canCollect,
+    waiting,
   ];
 }
 
@@ -199,6 +207,7 @@ class StaffLoan extends Equatable {
     this.lateEmis = const [],
     this.penaltyDue = 0,
     this.waiting = 0,
+    this.waitingPenalty = 0,
     this.collectFrom,
   });
 
@@ -222,6 +231,7 @@ class StaffLoan extends Equatable {
       ],
       penaltyDue: _num(json['penaltyDue']),
       waiting: _num(json['waiting']),
+      waitingPenalty: _num(json['waitingPenalty']),
       collectFrom: _day(json['collectFrom']),
     );
   }
@@ -239,6 +249,23 @@ class StaffLoan extends Equatable {
 
   /// Collected but not approved yet (not taken off the amounts above).
   final double waiting;
+
+  /// The part of [waiting] that is penalty.
+  final double waitingPenalty;
+
+  static double _less(double due, double waiting) =>
+      max(0, ((due - waiting) * 100).round()) / 100;
+
+  /// What can be collected while something waits; the server refuses more, so
+  /// the same EMI is not collected twice.
+  double get emiStillDue => _less(late.amount + dueToday, _waitingEmi);
+  double get penaltyStillDue => _less(penaltyDue, waitingPenalty);
+
+  double get _waitingEmi => _less(waiting, waitingPenalty);
+
+  /// Nothing waits: any amount, also an advance.
+  bool get emiWaiting => _waitingEmi > 0;
+  bool get emiCollected => emiWaiting && emiStillDue == 0;
 
   /// The earliest day a collection can have.
   final DateTime? collectFrom;
@@ -261,6 +288,7 @@ class StaffLoan extends Equatable {
     lateEmis,
     penaltyDue,
     waiting,
+    waitingPenalty,
     collectFrom,
   ];
 }

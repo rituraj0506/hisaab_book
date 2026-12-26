@@ -45,7 +45,9 @@ class _StaffCollectSheetState extends State<StaffCollectSheet> {
   final _note = TextEditingController();
   late DateTime _date = _today;
   PaymentMode _mode = PaymentMode.cash;
-  PaymentPurpose _purpose = PaymentPurpose.kisht;
+  late PaymentPurpose _purpose = widget.loan.emiCollected
+      ? PaymentPurpose.penalty
+      : PaymentPurpose.kisht;
   bool _saving = false;
   String? _error;
 
@@ -108,7 +110,9 @@ class _StaffCollectSheetState extends State<StaffCollectSheet> {
     final l = widget.loan;
     final amount = parseAmount(_amount.text) ?? 0;
     final quick = _penalty
-        ? [('Penalty', l.penaltyDue)]
+        ? [('Penalty', l.penaltyStillDue)]
+        : l.emiWaiting
+        ? [('Still due', l.emiStillDue)]
         : [
             if (l.late.amount > 0) ('Late', l.late.amount),
             if (l.dueToday > 0) ('Due today', l.dueToday),
@@ -143,7 +147,7 @@ class _StaffCollectSheetState extends State<StaffCollectSheet> {
                 margin: const EdgeInsets.only(top: 12),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.dangerSoft,
+                  color: AppColors.byajSoft,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
@@ -152,7 +156,7 @@ class _StaffCollectSheetState extends State<StaffCollectSheet> {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
-            if (l.penaltyDue > 0) ...[
+            if (l.penaltyStillDue > 0 && !l.emiCollected) ...[
               const FieldLabel('Paying for'),
               ChoiceRow<PaymentPurpose>(
                 options: {
