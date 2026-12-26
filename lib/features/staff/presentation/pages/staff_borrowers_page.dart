@@ -28,6 +28,9 @@ class _StaffBorrowersPageState extends State<StaffBorrowersPage> {
   final _loader = GlobalKey<StaffLoaderState<List<StaffBorrower>>>();
   String _query = '';
 
+  /// Overdue: the section shown (null = every late borrower).
+  LateDays? _days;
+
   Future<void> _open(StaffBorrower b) async {
     await StaffBorrowerPage.open(context, b);
     await _loader.currentState?.reload();
@@ -62,8 +65,22 @@ class _StaffBorrowersPageState extends State<StaffBorrowersPage> {
               load: () =>
                   context.read<StaffRepository>().getBorrowers(widget.view),
               builder: (context, all) {
-                final list = all.where((b) => b.matches(_query)).toList();
-                return ListView.separated(
+                final sections = widget.view == StaffView.overdue
+                    ? [
+                        for (final d in LateDays.values)
+                          if (all.any((b) => d.has(b.late.days))) d,
+                      ]
+                    : const <LateDays>[];
+                // Empty after a payment or a new day: back to all.
+                final days = sections.contains(_days) ? _days : null;
+                final list = all
+                    .where(
+                      (b) =>
+                          b.matches(_query) &&
+                          (days == null || days.has(b.late.days)),
+                    )
+                    .toList();
+                final view = ListView.separated(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                   itemCount: list.isEmpty ? 1 : list.length,
@@ -79,6 +96,35 @@ class _StaffBorrowersPageState extends State<StaffBorrowersPage> {
                         )
                       : _Tile(borrower: list[i], onTap: () => _open(list[i])),
                 );
+                if (sections.length < 2) return view;
+                Widget chip(LateDays? d, String label, int count) => Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text('$label ($count)'),
+                    selected: d == days,
+                    onSelected: (_) => setState(() => _days = d),
+                  ),
+                );
+                return Column(
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(16, 6, 8, 0),
+                      child: Row(
+                        children: [
+                          chip(null, 'All', all.length),
+                          for (final d in sections)
+                            chip(
+                              d,
+                              d.label,
+                              all.where((b) => d.has(b.late.days)).length,
+                            ),
+                        ],
+                      ),
+                    ),
+                    Expanded(child: view),
+                  ],
+                );
               },
             ),
           ),
@@ -86,6 +132,23 @@ class _StaffBorrowersPageState extends State<StaffBorrowersPage> {
       ),
     );
   }
+}
+
+/// Days late in sections, the same as the lender's.
+enum LateDays {
+  d30('1–30 days', 1, 30),
+  d60('31–60 days', 31, 60),
+  d90('61–90 days', 61, 90),
+  d180('91–180 days', 91, 180),
+  more('180+ days', 181, null);
+
+  const LateDays(this.label, this.from, this.to);
+
+  final String label;
+  final int from;
+  final int? to;
+
+  bool has(int days) => days >= from && (to == null || days <= to!);
 }
 
 class _Tile extends StatelessWidget {

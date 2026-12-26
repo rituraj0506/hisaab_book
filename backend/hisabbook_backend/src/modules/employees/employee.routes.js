@@ -33,6 +33,11 @@ router.post(
     return ApiResponse.ok(res, data, 'Borrowers assigned');
   }),
 );
+// Late borrowers by days late, to give a section to an employee.
+router.get(
+  '/late-borrowers',
+  asyncHandler(async (req, res) => ApiResponse.ok(res, await service.lateBorrowers(req.user.id))),
+);
 router.get(
   '/:employeeId',
   validate({ params: employeeIdParams }),

@@ -18,13 +18,24 @@ Future<({pw.Font regular, pw.Font bold})> loadReportFonts() async => (
   bold: pw.Font.ttf(await rootBundle.load('assets/fonts/Roboto-Bold.ttf')),
 );
 
-/// "akfinance_collection_2027-01-31.pdf" (or .xlsx).
+/// "akfinance_collection_2027-01-31.pdf" (or .xlsx); with [person]
+/// "akfinance_employees_suresh-kumar_2027-01-31.pdf".
 String reportFileName(
   ReportType type,
   DateTime day, {
+  String? person,
   String extension = 'pdf',
 }) =>
-    'akfinance_${type == ReportType.kamai ? 'profit' : type.api}_${day.year}-${_two(day.month)}-${_two(day.day)}.$extension';
+    'akfinance_${type == ReportType.kamai ? 'profit' : type.api}${_slug(person)}_${day.year}-${_two(day.month)}-${_two(day.day)}.$extension';
+
+/// "_suresh-kumar"; nothing for a name without Latin letters.
+String _slug(String? name) {
+  final s = (name ?? '')
+      .toLowerCase()
+      .replaceAll(RegExp('[^a-z0-9]+'), '-')
+      .replaceAll(RegExp(r'^-|-$'), '');
+  return s.isEmpty ? '' : '_$s';
+}
 
 /// "akfinance_risk_31-60_2027-01-31.pdf" (or .xlsx): one risk bucket's late loans.
 String riskBucketFileName(

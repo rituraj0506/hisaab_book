@@ -119,7 +119,7 @@ class BorrowerHistoryEntry extends Equatable {
   List<Object?> get props => [at, action, changes];
 }
 
-/// The employee who collects from a borrower.
+/// An employee on a borrower: who collects from them, or who added them.
 class BorrowerCollector extends Equatable {
   const BorrowerCollector({
     required this.id,
@@ -161,10 +161,14 @@ class BorrowerModel extends Equatable {
     this.history = const [],
     this.vehicleNumbers = const [],
     this.collector,
+    this.addedBy,
   });
 
   /// The employee who collects from them; null = nobody yet.
   final BorrowerCollector? collector;
+
+  /// The employee who added them; null = the lender did.
+  final BorrowerCollector? addedBy;
 
   /// Vehicle / chassis numbers on their loans (list only), to search by them.
   final List<String> vehicleNumbers;
@@ -263,6 +267,9 @@ class BorrowerModel extends Equatable {
               json['collector'] as Map<String, dynamic>,
             )
           : null,
+      addedBy: json['addedBy'] is Map<String, dynamic>
+          ? BorrowerCollector.fromJson(json['addedBy'] as Map<String, dynamic>)
+          : null,
     );
   }
 
@@ -283,5 +290,6 @@ class BorrowerModel extends Equatable {
     history,
     vehicleNumbers,
     collector,
+    addedBy,
   ];
 }

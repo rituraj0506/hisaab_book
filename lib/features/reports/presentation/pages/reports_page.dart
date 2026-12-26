@@ -9,10 +9,11 @@ import '../../data/models/kamai_models.dart';
 import '../cubits/par_cubit.dart';
 import '../cubits/reports_cubit.dart';
 import '../../data/models/statement_models.dart';
+import 'employee_collections_view.dart';
 import 'par_view.dart';
 import 'report_pdf_page.dart';
 
-/// Reports tab: Kamai and Portfolio at Risk.
+/// Reports tab: Kamai, Portfolio at Risk, and collection by employee.
 class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key});
 
@@ -40,7 +41,7 @@ class ReportsPage extends StatefulWidget {
   State<ReportsPage> createState() => _ReportsPageState();
 }
 
-enum _Report { kamai, par }
+enum _Report { kamai, par, employees }
 
 class _ReportsPageState extends State<ReportsPage> {
   var _report = _Report.kamai;
@@ -76,12 +77,12 @@ class _ReportsPageState extends State<ReportsPage> {
                       ),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () => ReportPdfPage.open(
-                        context,
-                        _report == _Report.par
-                            ? ReportType.par
-                            : ReportType.kamai,
-                      ),
+                      onPressed: () =>
+                          ReportPdfPage.open(context, switch (_report) {
+                            _Report.kamai => ReportType.kamai,
+                            _Report.par => ReportType.par,
+                            _Report.employees => ReportType.employees,
+                          }),
                       // The theme makes outlined buttons full width; this one sits in a row.
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 40),
@@ -93,7 +94,10 @@ class _ReportsPageState extends State<ReportsPage> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                Row(
+                // Wraps on narrow phones and with large text.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     _ReportTab(
                       label: 'Profit',
@@ -101,12 +105,17 @@ class _ReportsPageState extends State<ReportsPage> {
                       selected: _report == _Report.kamai,
                       onTap: () => _show(_Report.kamai),
                     ),
-                    const SizedBox(width: 8),
                     _ReportTab(
                       label: 'Risk (PAR)',
                       icon: Icons.shield_outlined,
                       selected: _report == _Report.par,
                       onTap: () => _show(_Report.par),
+                    ),
+                    _ReportTab(
+                      label: 'Employees',
+                      icon: Icons.badge_outlined,
+                      selected: _report == _Report.employees,
+                      onTap: () => _show(_Report.employees),
                     ),
                   ],
                 ),
@@ -117,6 +126,7 @@ class _ReportsPageState extends State<ReportsPage> {
             child: switch (_report) {
               _Report.kamai => const KamaiView(),
               _Report.par => const ParView(),
+              _Report.employees => const EmployeeCollectionsView(),
             },
           ),
         ],

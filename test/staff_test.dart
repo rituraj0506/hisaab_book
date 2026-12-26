@@ -15,6 +15,7 @@ import 'package:hisabbook/features/staff/domain/staff_repository.dart';
 import 'package:hisabbook/features/staff/presentation/pages/staff_borrower_page.dart';
 import 'package:hisabbook/features/staff/presentation/pages/staff_home_page.dart';
 
+import 'borrower_manage_test.dart' show field;
 import 'employees_test.dart' show ok;
 import 'helpers/fake_adapter.dart';
 
@@ -70,6 +71,10 @@ class StaffServer {
     'addBorrower': false,
   };
   (int, Map<String, dynamic>)? fail;
+  List<Map<String, dynamic>> overdue = [lateOne];
+
+  /// Answers to "add borrower", first to last; none left = saved.
+  final List<(int, Map<String, dynamic>)> refuseAdd = [];
 
   (int, Map<String, dynamic>) call(RequestOptions o) {
     if (fail != null) return fail!;
@@ -88,10 +93,21 @@ class StaffServer {
         },
       });
     }
+    if (o.path == '/staff/borrowers' && o.method == 'POST') {
+      if (refuseAdd.isNotEmpty) return refuseAdd.removeAt(0);
+      final body = o.data as Map;
+      return ok({
+        'borrower': {
+          'id': 'new',
+          'name': body['name'],
+          'mobile': body['mobile'],
+        },
+      });
+    }
     if (o.path == '/staff/borrowers') {
       final all = o.queryParameters['view'] == 'all';
       return ok({
-        'items': [if (all) fineOne, lateOne],
+        'items': all ? [fineOne, lateOne] : overdue,
       });
     }
     return ok({'borrower': lateDetails});
@@ -167,6 +183,111 @@ void main() {
     expect(find.text('Due today'), findsNothing);
     expect(find.text('Overdue'), findsNothing);
     expect(find.text('Late'), findsNothing);
+  });
+
+  group('add borrower', () {
+    const mobileUsed = (
+      409,
+      {
+        'success': false,
+        'code': 'BORROWER_MOBILE_EXISTS',
+        'message': 'A borrower with this mobile number is already saved.',
+      },
+    );
+
+    Future<void> fillAndSave(WidgetTester tester) async {
+      server.on = {...server.on, 'addBorrower': true};
+      await pump(tester);
+      await tap(tester, 'Add borrower');
+      expect(find.text('Your lender gives the loan'), findsOneWidget);
+      await tester.enterText(field('Full name'), 'New Person');
+      await tester.enterText(field('Mobile number'), '9123400001');
+      await tap(tester, 'Save Borrower');
+    }
+
+    List<dynamic> sent() => [
+      for (final r in adapter.requests)
+        if (r.method == 'POST') (r.path, r.data),
+    ];
+    const person = {'name': 'New Person', 'mobile': '9123400001'};
+
+    testWidgets('no tile when it is switched off', (tester) async {
+      await pump(tester);
+      expect(find.text('Add borrower'), findsNothing);
+    });
+
+    testWidgets('saves, says so, and reloads the home; no loan is offered', (
+      tester,
+    ) async {
+      await fillAndSave(tester);
+      expect(sent().single.toString(), ('/staff/borrowers', person).toString());
+      expect(find.text('New Person added to My borrowers'), findsOneWidget);
+      expect(find.text('GIVE LOAN'), findsNothing);
+      expect(
+        adapter.requests.where((r) => r.path == '/staff/home'),
+        hasLength(2),
+      );
+    });
+
+    testWidgets('mobile in use: Cancel keeps the form, or add anyway', (
+      tester,
+    ) async {
+      server.refuseAdd.addAll([mobileUsed, mobileUsed]);
+      await fillAndSave(tester);
+      expect(find.text('Mobile number already saved'), findsOneWidget);
+      await tap(tester, 'Cancel');
+      expect(find.text('New Person'), findsWidgets); // still typed in
+      expect(sent(), hasLength(1));
+      await tap(tester, 'Save Borrower');
+      await tap(tester, 'Different person, add');
+      expect(
+        sent().last.toString(),
+        ('/staff/borrowers', {...person, 'confirmNew': true}).toString(),
+      );
+      expect(find.text('New Person added to My borrowers'), findsOneWidget);
+    });
+
+    testWidgets('refused: the message, and nothing typed is lost', (
+      tester,
+    ) async {
+      const text =
+          'A borrower with this Aadhaar number is already saved. Ask your lender.';
+      server.refuseAdd.add((
+        409,
+        {'success': false, 'code': 'BORROWER_EXISTS', 'message': text},
+      ));
+      await fillAndSave(tester);
+      expect(find.text(text), findsOneWidget);
+      expect(find.text('New Person'), findsWidgets);
+      expect(find.text('Save Borrower'), findsOneWidget);
+    });
+  });
+
+  testWidgets('overdue: sections by days late, only those with somebody', (
+    tester,
+  ) async {
+    Map<String, dynamic> late(String name, int days) => {
+      ...lateOne,
+      'id': name,
+      'name': name,
+      'late': {'amount': 100, 'count': 1, 'days': days},
+    };
+    server.overdue = [late('A', 90), late('B', 61), late('C', 60)];
+    await pump(tester);
+    await tap(tester, 'Overdue');
+    expect(find.text('All (3)'), findsOneWidget);
+    expect(find.textContaining('1–30 days'), findsNothing);
+    await tester.ensureVisible(find.text('61–90 days (2)'));
+    await tester.pumpAndSettle();
+    await tap(tester, '61–90 days (2)');
+    expect(find.text('A'), findsWidgets);
+    expect(find.text('B'), findsWidgets);
+    expect(find.text('C'), findsNothing);
+    await tester.ensureVisible(find.text('31–60 days (1)'));
+    await tester.pumpAndSettle();
+    await tap(tester, '31–60 days (1)');
+    expect(find.text('C'), findsWidgets);
+    expect(find.text('A'), findsNothing);
   });
 
   testWidgets('lists: each tile asks for its own view; search', (tester) async {

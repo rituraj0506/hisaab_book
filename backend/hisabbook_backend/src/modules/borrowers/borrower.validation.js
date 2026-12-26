@@ -94,6 +94,9 @@ const createBorrowerSchema = z.object({
   confirmNew: z.boolean().optional(),
 });
 
+// Added by an employee: no notes (those are the lender's own).
+const staffBorrowerSchema = createBorrowerSchema.omit({ notes: true });
+
 // Fields that can be changed. null removes an optional field (aadhaar, pan, address, notes).
 const borrowerChanges = z.object({
   name: z.string().trim().min(2, 'Name is too short').max(100).optional(),
@@ -124,6 +127,7 @@ const listBorrowersQuery = z.object({
 
 module.exports = {
   createBorrowerSchema,
+  staffBorrowerSchema,
   updateBorrowerSchema,
   restoreBorrowerSchema,
   borrowerIdParams,

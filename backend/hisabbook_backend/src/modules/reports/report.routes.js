@@ -7,8 +7,10 @@ const ApiResponse = require('../../utils/ApiResponse');
 const { PERIOD, getKamai } = require('./kamai.service');
 const { BUCKET_KEYS, getPar } = require('./par.service');
 const { TYPE, AS_OF_TODAY, SHOW, getStatement } = require('./statement.service');
+const { ALL, SELF, getEmployeeCollections } = require('./employee_collection.service');
 const { getMonthly } = require('./monthly.service');
 const { isValidDate, daysBetween } = require('../loans/engine');
+const { objectId } = require('../borrowers/borrower.validation');
 const { assignedToQuery } = require('../loans/loan.dealer');
 
 const MAX_RANGE_DAYS = 366;
@@ -76,6 +78,14 @@ const statementQuery = z
     checkRange(q, ctx);
   });
 
+const employeesQuery = z
+  .object({
+    from: day('From'),
+    to: day('To'),
+    who: z.union([z.enum([ALL, SELF]), objectId('employee id')], { error: 'Choose all, self or an employee' }).optional(),
+  })
+  .superRefine(checkRange);
+
 const router = express.Router();
 
 router.use(asyncHandler(requireAuth), requireOwner);
@@ -104,6 +114,16 @@ router.get(
   asyncHandler(async (req, res) => {
     const statement = await getStatement(req.user.id, req.valid.query);
     return ApiResponse.ok(res, { statement });
+  }),
+);
+
+// Who collected how much: every employee, and the lender's own payments.
+router.get(
+  '/employees',
+  validate({ query: employeesQuery }),
+  asyncHandler(async (req, res) => {
+    const report = await getEmployeeCollections(req.user.id, req.valid.query);
+    return ApiResponse.ok(res, { report });
   }),
 );
 

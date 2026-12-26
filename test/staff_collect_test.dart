@@ -181,6 +181,24 @@ void main() {
     },
   );
 
+  testWidgets('more than what is due: asks first', (tester) async {
+    await pump(tester, borrowerPage);
+    await tap(tester, 'Collect');
+    await tester.enterText(find.byType(TextField).first, '56000.50');
+    await tester.pump();
+    await tap(tester, 'Collect ₹56,000.50');
+    expect(find.text('Due now: ₹5,600'), findsOneWidget);
+    expect(find.text('₹50,400.50 will go to the next EMIs'), findsOneWidget);
+    expect(find.textContaining(private), findsNothing);
+    await tap(tester, 'Cancel');
+    expect(posts(), isEmpty);
+    // The amount is still there to correct.
+    await tap(tester, 'Collect ₹56,000.50');
+    await tap(tester, 'Yes, collect');
+    expect((posts().single.data as Map)['amount'], 56000.5);
+    expect(find.text('Receipt C-0001'), findsOneWidget);
+  });
+
   testWidgets('failed: message stays, trying again uses the same key', (
     tester,
   ) async {

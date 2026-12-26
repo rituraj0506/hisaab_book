@@ -96,4 +96,4 @@ async function getPar(ownerId, { bucket, search, assignedTo }) {
   };
 }
 
-module.exports = { getPar, BUCKET_KEYS, PAR_DAYS };
+module.exports = { getPar, bucketOf, BUCKETS, BUCKET_KEYS, PAR_DAYS };

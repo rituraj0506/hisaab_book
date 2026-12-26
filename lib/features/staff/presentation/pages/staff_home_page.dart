@@ -5,6 +5,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/data/models/user_model.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
+import '../../../borrowers/data/models/borrower_model.dart';
+import '../../../borrowers/presentation/cubits/borrower_form_cubit.dart';
+import '../../../borrowers/presentation/pages/borrower_form_page.dart';
 import '../../../dashboard/presentation/widgets/account_sheet.dart';
 import '../../../dashboard/presentation/widgets/feature_grid.dart';
 import '../../../employees/data/models/employee_model.dart'
@@ -49,6 +52,38 @@ class _StaffHomePageState extends State<StaffHomePage> {
   Future<void> _open(Future<void> page) async {
     await page;
     await _loader.currentState?.reload();
+  }
+
+  /// The lender's own form; here it only adds. Shows the saved borrower.
+  Future<void> _addBorrower() async {
+    final staff = context.read<StaffRepository>();
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await Navigator.of(context).push(
+      MaterialPageRoute<BorrowerFormResult>(
+        builder: (_) => BlocProvider(
+          create: (_) =>
+              BorrowerFormCubit.addOnly((data, {confirmNew = false}) async {
+                final b = await staff.addBorrower(data, confirmNew: confirmNew);
+                return BorrowerModel(
+                  id: b.id,
+                  name: b.name,
+                  mobile: b.mobile,
+                  address: b.address,
+                );
+              }),
+          child: const BorrowerFormPage(),
+        ),
+      ),
+    );
+    if (result == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${result.borrower.name} added to My borrowers'),
+          backgroundColor: AppColors.success,
+        ),
+      );
   }
 
   @override
@@ -144,6 +179,13 @@ class _StaffHomePageState extends State<StaffHomePage> {
               badge: home.waiting.count,
               onTap: () => _open(MyCollectionsPage.open(context)),
             ),
+            if (home.can(EmployeePermission.addBorrower))
+              FeatureItem(
+                label: 'Add borrower',
+                icon: Icons.person_add_alt_1_rounded,
+                color: const Color(0xFF7C3AED),
+                onTap: () => _open(_addBorrower()),
+              ),
           ],
         ),
       ],

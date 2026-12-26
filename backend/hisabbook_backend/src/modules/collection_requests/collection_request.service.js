@@ -70,6 +70,13 @@ async function replay(user, existing, loanId, input) {
 const findByKey = (user, idempotencyKey) =>
   CollectionRequest.findOne({ employeeId: user.id, idempotencyKey }).lean();
 
+/** Late and due today, on the employee's screen and in the checks. */
+function dueNow(loan) {
+  const today = todayInIndia();
+  const row = collectionRow(loan, today, today);
+  return row.overdue.amountPaise + row.dueToday.amountPaise;
+}
+
 /** Refuses what the lender could not approve, counting what already waits on this loan. */
 function assertFits(loan, input, waitingPaise) {
   checkPayable(loan, input.date);
@@ -77,10 +84,7 @@ function assertFits(loan, input, waitingPaise) {
   // could be collected twice and the second one would pay the next EMI. An advance is only taken
   // while nothing waits.
   if (waitingPaise > 0 && input.purpose === 'kisht') {
-    const today = todayInIndia();
-    const row = collectionRow(loan, today, today);
-    const duePaise = row.overdue.amountPaise + row.dueToday.amountPaise;
-    if (waitingPaise + Math.round(input.amount * 100) > duePaise) {
+    if (waitingPaise + Math.round(input.amount * 100) > dueNow(loan)) {
       throw ApiError.conflict(
         `${toRupees(waitingPaise).toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 })} is already collected on this loan and waiting for approval. Together with it, this is more than what is due now. After your lender approves it, you can collect more.`,
         { code: 'ALREADY_COLLECTED' },
@@ -241,6 +245,30 @@ async function waitingByLoan(ownerId, loanIds) {
 // ---------------------------------------------------------------------------
 
 /**
+ * How much of each waiting collection is more than what is due on its loan now: an advance, or a
+ * typing mistake. As the loan stands today, so a payment the lender took meanwhile counts too.
+ * Map request id -> paise.
+ */
+async function aboveDue(ownerId, requests) {
+  const loanIds = [...new Set(requests.filter((r) => r.purpose === 'kisht').map((r) => String(r.loanId)))];
+  const out = new Map();
+  if (loanIds.length === 0) return out;
+  const [loans, waiting] = await Promise.all([
+    Loan.find({ ownerId, _id: { $in: loanIds } }).lean(),
+    // All that waits on these loans, in the order it is approved, whatever the filter or page.
+    CollectionRequest.find({ ownerId, loanId: { $in: loanIds }, status: REQUEST_STATUS.PENDING, purpose: 'kisht' })
+      .select('loanId amountPaise').sort({ date: 1, _id: 1 }).lean(),
+  ]);
+  const due = new Map(loans.map((l) => [String(l._id), dueNow(l) + (l.pendingChargesPaise ?? 0)]));
+  for (const r of waiting) {
+    const left = due.get(String(r.loanId)) ?? 0;
+    out.set(String(r._id), Math.max(0, r.amountPaise - left));
+    due.set(String(r.loanId), Math.max(0, left - r.amountPaise));
+  }
+  return out;
+}
+
+/**
  * One status, a page at a time: waiting ones oldest first (the order to approve them in), the
  * others newest first. `waiting`: what each employee has to hand over, whatever the filter.
  */
@@ -263,8 +291,12 @@ async function listForLender(ownerId, { status, employeeId, loanId, cursor }) {
     lenderOf({ ownerId }),
   ]);
   const items = rows.slice(0, PAGE);
+  const above = oldestFirst ? await aboveDue(ownerId, items) : new Map();
   return {
-    items: items.map((r) => requestView(r, lender)),
+    items: items.map((r) => ({
+      ...requestView(r, lender),
+      ...(oldestFirst ? { aboveDue: toRupees(above.get(String(r._id)) ?? 0) } : {}),
+    })),
     next: rows.length > PAGE ? items[items.length - 1]._id.toString() : null,
     waiting: waiting.map((w) => ({ employeeId: w._id.toString(), name: w.name, count: w.count, amount: toRupees(w.paise) })),
   };

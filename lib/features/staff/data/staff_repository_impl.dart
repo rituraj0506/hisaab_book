@@ -1,5 +1,6 @@
 import '../../../core/network/api_end_point.dart';
 import '../../../core/network/dio_client.dart';
+import '../../borrowers/data/models/borrower_form_data.dart';
 import '../../loans/data/models/loan_draft.dart' show LoanDraft;
 import '../../payments/data/models/payment_models.dart'
     show PaymentMode, PaymentPurpose;
@@ -42,6 +43,21 @@ class StaffRepositoryImpl implements StaffRepository {
     (await _get(ApiEndPoint.staffBorrower(id)))['borrower']
         as Map<String, dynamic>,
   );
+
+  @override
+  Future<StaffBorrower> addBorrower(
+    BorrowerFormData data, {
+    bool confirmNew = false,
+  }) async {
+    final body = await _client.post<Map<String, dynamic>>(
+      ApiEndPoint.staffBorrowers,
+      data: {...data.toCreateJson(), if (confirmNew) 'confirmNew': true},
+    );
+    return StaffBorrower.fromJson(
+      (body['data'] as Map<String, dynamic>)['borrower']
+          as Map<String, dynamic>,
+    );
+  }
 
   StaffCollection _collection(dynamic body) => StaffCollection.fromJson(
     ((body as Map<String, dynamic>)['data']

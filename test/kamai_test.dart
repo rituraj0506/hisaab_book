@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hisabbook/core/network/dio_client.dart';
 import 'package:hisabbook/core/network/secure_storage.dart';
 import 'package:hisabbook/core/theme/app_theme.dart';
+import 'package:hisabbook/features/reports/data/models/employee_collection_models.dart';
 import 'package:hisabbook/features/reports/data/models/kamai_models.dart';
 import 'package:hisabbook/features/reports/data/models/monthly_models.dart';
 import 'package:hisabbook/features/reports/data/models/par_models.dart';
@@ -365,6 +366,106 @@ Map<String, dynamic> perCustomerJson(ReportType type, {bool allLoans = false}) {
   };
 }
 
+/// Suresh: ₹1,600.50 received, ₹300 waiting. Bina (login off): ₹700 rejected.
+/// The lender: ₹2,000. Rows as the server: only when a person or all is asked.
+Map<String, dynamic> employeeCollectionsJson({String? who}) {
+  Map<String, dynamic> n(int count, num amount) => {
+    'count': count,
+    'amount': amount,
+  };
+  final people = [
+    {
+      'id': 'e1',
+      'name': 'Suresh Kumar',
+      'active': true,
+      'received': n(2, 1600.5),
+      'byMode': {'cash': 1100.5, 'upi': 500},
+      'waiting': n(1, 300),
+      'rejected': n(0, 0),
+    },
+    {
+      'id': 'e2',
+      'name': 'Bina',
+      'active': false,
+      'received': n(0, 0),
+      'byMode': <String, dynamic>{},
+      'waiting': n(0, 0),
+      'rejected': n(1, 700),
+    },
+    {
+      'id': null,
+      'name': null,
+      'active': true,
+      'received': n(1, 2000),
+      'byMode': {'bank': 2000},
+      'waiting': n(0, 0),
+      'rejected': n(0, 0),
+    },
+  ];
+  Map<String, dynamic> row(
+    String id,
+    String status,
+    num amount,
+    String mode,
+    String receiptNo, {
+    String? by = 'e1',
+    String? name = 'Suresh Kumar',
+    String? reason,
+  }) => {
+    'id': id,
+    'status': status,
+    'date': '2027-01-05',
+    'amount': amount,
+    'mode': mode,
+    'purpose': 'kisht',
+    'receiptNo': receiptNo,
+    'reason': reason,
+    'employeeId': by,
+    'employeeName': name,
+    'borrower': 'Borrower $id',
+    'mobile': '9876500001',
+    'loanNumber': 'Loan-7',
+  };
+  final rows = [
+    row('r1', 'received', 1100.5, 'cash', 'C-0001'),
+    row('r2', 'received', 500, 'upi', 'C-0002'),
+    row('r3', 'waiting', 300, 'cash', 'C-0003'),
+    row(
+      'r4',
+      'rejected',
+      700,
+      'cash',
+      'C-0004',
+      by: 'e2',
+      name: 'Bina',
+      reason: 'Cash not received',
+    ),
+    row('r5', 'received', 2000, 'bank', 'R-0003', by: null, name: null),
+  ];
+  final id = who == 'self' ? null : who;
+  final everybody = who == null || who == 'all';
+  return {
+    'asOf': '2027-01-20',
+    'from': '2027-01-01',
+    'to': '2027-01-31',
+    'people': everybody ? people : [people.firstWhere((p) => p['id'] == id)],
+    'totals': everybody
+        ? {
+            'received': n(3, 3600.5),
+            'byMode': {'cash': 1100.5, 'upi': 500, 'bank': 2000},
+            'waiting': n(1, 300),
+            'rejected': n(1, 700),
+          }
+        : people.firstWhere((p) => p['id'] == id),
+    'rows': who == null
+        ? const <Map<String, dynamic>>[]
+        : [
+            for (final r in rows)
+              if (everybody || r['employeeId'] == id) r,
+          ],
+  };
+}
+
 class FakeReportsRepository implements ReportsRepository {
   /// Months asked on the Graphs page.
   final monthlyCalls = <DateTime>[];
@@ -435,6 +536,25 @@ class FakeReportsRepository implements ReportsRepository {
 
   @override
   Future<List<String>> dealers() async => dealerNames;
+
+  /// Dates and person asked for in "Collection by employee".
+  final employeeCalls = <(DateTime, DateTime, String?)>[];
+  Object? employeesFailWith;
+
+  @override
+  Future<EmployeeCollections> employeeCollections({
+    required DateTime from,
+    required DateTime to,
+    String? who,
+  }) async {
+    employeeCalls.add((from, to, who));
+    if (employeesFailWith != null) {
+      final e = employeesFailWith!;
+      employeesFailWith = null;
+      throw e;
+    }
+    return EmployeeCollections.fromJson(employeeCollectionsJson(who: who));
+  }
 
   @override
   Future<ParReport> par({
@@ -626,7 +746,20 @@ void main() {
 /// Payments start in Nov 2026; "this month" is Jan 2027.
 Map<String, dynamic> monthlyJson(DateTime month) {
   final ym = '${month.year}-${month.month.toString().padLeft(2, '0')}';
-  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const names = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
   final full = ym == '2027-01';
   return {
     'month': ym,
@@ -635,10 +768,28 @@ Map<String, dynamic> monthlyJson(DateTime month) {
     'firstMonth': '2026-11',
     'lastMonth': '2027-01',
     'collected': full
-        ? {'principal': 30000, 'interest': 12000, 'penalty': 2000, 'charges': 1000, 'total': 45000}
+        ? {
+            'principal': 30000,
+            'interest': 12000,
+            'penalty': 2000,
+            'charges': 1000,
+            'total': 45000,
+          }
         : ym == '2026-11'
-            ? {'principal': 9000, 'interest': 1000, 'penalty': 0, 'charges': 0, 'total': 10000}
-            : {'principal': 0, 'interest': 0, 'penalty': 0, 'charges': 0, 'total': 0},
+        ? {
+            'principal': 9000,
+            'interest': 1000,
+            'penalty': 0,
+            'charges': 0,
+            'total': 10000,
+          }
+        : {
+            'principal': 0,
+            'interest': 0,
+            'penalty': 0,
+            'charges': 0,
+            'total': 0,
+          },
     'profit': full ? 15000 : (ym == '2026-11' ? 1000 : 0),
     'payments': full ? 18 : (ym == '2026-11' ? 3 : 0),
     'loans': full ? 9 : (ym == '2026-11' ? 1 : 0),

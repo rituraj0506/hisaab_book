@@ -28,6 +28,8 @@ function toBorrowerResponse(borrower, summary, { withHistory = false, collectors
     loans: summary ?? { activeCount: 0, totalOutstanding: 0 },
     // The employee who collects from them: { id, name, active } or null.
     collector: collectors?.get(String(borrower.collectorId)) ?? null,
+    // The employee who added them (same shape); null = the lender.
+    addedBy: collectors?.get(String(borrower.addedBy)) ?? null,
     deletedAt: borrower.archivedAt ?? null,
     createdAt: borrower.createdAt,
     updatedAt: borrower.updatedAt,

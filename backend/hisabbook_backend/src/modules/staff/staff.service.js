@@ -8,6 +8,7 @@
  * the lender's notes: not on screen, and not in the data sent to the phone.
  */
 const Borrower = require('../borrowers/borrower.model');
+const borrowerRepository = require('../borrowers/borrower.repository');
 const Loan = require('../loans/loan.model');
 const ApiError = require('../../utils/ApiError');
 const { LOAN_STATUS } = require('../../constants/loan_status');
@@ -151,4 +152,39 @@ async function getBorrower(user, borrowerId) {
   };
 }
 
-module.exports = { VIEW, getHome, listBorrowers, getBorrower };
+const alreadySaved = (what) =>
+  ApiError.conflict(`A borrower with this ${what} number is already saved. Ask your lender.`, {
+    code: 'BORROWER_EXISTS',
+  });
+
+/**
+ * A new borrower, saved at once and given to this employee (decision D8). The employee is never
+ * told who already has a number, or that they were deleted: only that the number is in use.
+ * Aadhaar / PAN: refused. Mobile: families share one, so `confirmNew` goes on.
+ */
+async function addBorrower(user, { confirmNew, ...data }) {
+  for (const [field, label] of [['aadhaar', 'Aadhaar'], ['pan', 'PAN']]) {
+    if (data[field] && (await borrowerRepository.isUsed(user.ownerId, field, data[field]))) {
+      throw alreadySaved(label);
+    }
+  }
+  if (!confirmNew && (await borrowerRepository.isUsed(user.ownerId, 'mobile', data.mobile))) {
+    throw ApiError.conflict('A borrower with this mobile number is already saved.', {
+      code: 'BORROWER_MOBILE_EXISTS',
+    });
+  }
+  try {
+    const b = await borrowerRepository.create(user.ownerId, {
+      ...data,
+      collectorId: user.id,
+      addedBy: user.id,
+    });
+    return await getBorrower(user, b._id);
+  } catch (err) {
+    // Saved by somebody else at the same moment.
+    if (err.code === 11000) throw alreadySaved(err.keyPattern?.pan ? 'PAN' : 'Aadhaar');
+    throw err;
+  }
+}
+
+module.exports = { VIEW, getHome, listBorrowers, getBorrower, addBorrower };

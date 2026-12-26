@@ -286,6 +286,35 @@ class _BorrowerFormPageState extends State<BorrowerFormPage> {
     }
   }
 
+  /// Employee: the number is in use. It may be a family phone, or the same person.
+  Future<void> _onMobileUsed() async {
+    final cubit = context.read<BorrowerFormCubit>();
+    final data = _data;
+    final add = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mobile number already saved'),
+        content: const Text(
+          'A borrower with this mobile number is already saved. If this is the '
+          'same person, do not add them again: ask your lender. Add only if '
+          'this is a different person.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Different person, add'),
+          ),
+        ],
+      ),
+    );
+    cubit.dismissMatch();
+    if (add ?? false) await cubit.create(data, confirmNew: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<BorrowerFormCubit, BorrowerFormState>(
@@ -297,6 +326,8 @@ class _BorrowerFormPageState extends State<BorrowerFormPage> {
             ).pop(BorrowerFormResult(state.saved!, restored: state.restored));
           case BorrowerFormStatus.deletedMatch:
             _onDeletedMatch(state.match!);
+          case BorrowerFormStatus.mobileUsed:
+            _onMobileUsed();
           case BorrowerFormStatus.failure:
             ScaffoldMessenger.of(context)
               ..hideCurrentSnackBar()
@@ -414,6 +445,8 @@ class _BorrowerFormPageState extends State<BorrowerFormPage> {
                         Text(
                           _isEdit
                               ? 'Every change is kept in the history'
+                              : context.read<BorrowerFormCubit>().addOnly
+                              ? 'Your lender gives the loan'
                               : 'Open a new khata in under a minute',
                           style: const TextStyle(
                             fontSize: 13,

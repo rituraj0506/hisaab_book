@@ -1,4 +1,5 @@
 import '../data/models/employee_model.dart';
+import '../data/models/late_borrower_model.dart';
 
 /// Every employee, and how many borrowers nobody collects from.
 typedef EmployeeList = ({List<EmployeeModel> items, int unassigned});
@@ -13,6 +14,9 @@ abstract class EmployeesRepository {
     List<String> borrowerIds, {
     required String? employeeId,
   });
+
+  /// Late borrowers by days late: 1–30, 31–60 … 180+ (also the empty ones).
+  Future<List<LateSection>> getLateSections();
 
   /// Adds an employee; the answer holds the temporary password (shown once).
   Future<EmployeeLogin> addEmployee(EmployeeFormData data);

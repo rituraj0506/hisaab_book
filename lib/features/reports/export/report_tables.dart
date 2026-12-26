@@ -1,11 +1,13 @@
 import '../../../core/theme/app_theme.dart';
 import '../../loans/presentation/widgets/loan_form_widgets.dart' show inr;
 import '../../loans/data/models/loan_asset.dart';
+import '../data/models/employee_collection_models.dart';
 import '../data/models/kamai_models.dart';
 import '../data/models/par_models.dart';
 import '../data/models/statement_models.dart';
 
-/// Everything one report file needs. Exactly one of [statement], [par], [kamai] is set.
+/// Everything one report file needs. Exactly one of [statement], [par],
+/// [kamai], [employees] is set.
 class ReportPdfInput {
   const ReportPdfInput({
     required this.type,
@@ -15,6 +17,8 @@ class ReportPdfInput {
     this.statement,
     this.par,
     this.kamai,
+    this.employees,
+    this.onePerson = false,
     this.assignedToLabel,
     this.parBucket,
   });
@@ -35,12 +39,17 @@ class ReportPdfInput {
   final String? lenderMobile;
 
   /// "Ramesh Traders · Mobile: 98…" (just the name when there is no mobile).
-  String get lenderLine =>
-      (lenderMobile ?? '').trim().isEmpty ? lender : '$lender · Mobile: ${lenderMobile!.trim()}';
+  String get lenderLine => (lenderMobile ?? '').trim().isEmpty
+      ? lender
+      : '$lender · Mobile: ${lenderMobile!.trim()}';
   final DateTime generatedAt;
   final ReportStatement? statement;
   final ParReport? par;
   final KamaiReport? kamai;
+  final EmployeeCollections? employees;
+
+  /// Collection by employee: the file is of one person only.
+  final bool onePerson;
 }
 
 /// One value in a report table. The type decides how PDF and Excel show it
@@ -199,6 +208,13 @@ String _reportPeriod(ReportPdfInput input) {
         : '$dates · $which';
   }
   if (dates != null) return dates;
+  final e = input.employees;
+  if (e != null) {
+    final dates = '${AppTheme.date(e.from)} to ${AppTheme.date(e.to)}';
+    return input.onePerson
+        ? '$dates · ${_personName(e.people.first, input)}'
+        : dates;
+  }
   final k = input.kamai;
   if (k != null && k.from != null && k.to != null) {
     return '${AppTheme.date(k.from!)} to ${AppTheme.date(k.to!)}';
@@ -216,6 +232,7 @@ ReportTables reportTables(ReportPdfInput input) {
   return switch (input.type) {
     ReportType.expected => _expected(title, period, input.statement!),
     ReportType.collection => _collection(title, period, input.statement!),
+    ReportType.employees => _employees(title, period, input, input.employees!),
     ReportType.lent => _lent(title, period, input.statement!),
     ReportType.overdue => _overdue(title, period, input.statement!),
     ReportType.interest ||
@@ -373,6 +390,101 @@ ReportTables _collection(String title, String period, ReportStatement s) {
           _money(t['discount']),
         ],
       ),
+    ],
+  );
+}
+
+String _personName(PersonCollections p, ReportPdfInput input) =>
+    p.id == null ? input.lender : p.name ?? '';
+
+/// Totals per person, then every payment; what is not on a loan stays in
+/// tables of its own, so it is never added to the money received.
+ReportTables _employees(
+  String title,
+  String period,
+  ReportPdfInput input,
+  EmployeeCollections e,
+) {
+  const modes = ['cash', 'upi', 'bank', 'other'];
+  List<ReportCell> person(PersonCollections p, String name) => [
+    TextCell(name),
+    NumberCell(p.received.count),
+    MoneyCell(p.received.amount),
+    for (final m in modes) MoneyCell(p.byMode[m] ?? 0),
+    MoneyCell(p.waiting.amount),
+    MoneyCell(p.rejected.amount),
+  ];
+  ReportSection payments(CollectedStatus status) {
+    final rows = e.rows.where((r) => r.status == status).toList();
+    final reasons = status == CollectedStatus.rejected;
+    final total = rows.fold<int>(0, (t, r) => t + (r.amount * 100).round());
+    return ReportSection(
+      heading: status.label,
+      headers: [
+        'Date',
+        'Collected by',
+        'Borrower',
+        'Mobile',
+        'Loan',
+        'For',
+        'Mode',
+        'Receipt',
+        if (reasons) 'Reason',
+        'Amount',
+      ],
+      rows: [
+        for (final r in rows)
+          [
+            DateCell(r.date),
+            TextCell(
+              r.employeeId == null ? input.lender : r.employeeName ?? '',
+            ),
+            TextCell(r.borrower),
+            TextCell(r.mobile),
+            TextCell(r.loanNumber),
+            TextCell(r.purposeLabel),
+            TextCell(modeLabel(r.mode)),
+            TextCell(r.receiptNo ?? ''),
+            if (reasons) TextCell(r.reason ?? ''),
+            MoneyCell(r.amount),
+          ],
+      ],
+      total: [
+        const TextCell('Total'),
+        for (var i = 0; i < (reasons ? 8 : 7); i++) const TextCell(''),
+        MoneyCell(total / 100),
+      ],
+    );
+  }
+
+  final t = e.totals;
+  return ReportTables(
+    title: title,
+    period: period,
+    landscape: true,
+    summary: [
+      ('Payments', NumberCell(t.received.count)),
+      ('Received', MoneyCell(t.received.amount)),
+      ('Waiting for approval', MoneyCell(t.waiting.amount)),
+      ('Rejected', MoneyCell(t.rejected.amount)),
+    ],
+    note: 'By the day the money was collected. Received = saved on loans; waiting and rejected are not part of it.',
+    sections: [
+      ReportSection(
+        headers: [
+          'Collected by',
+          'Payments',
+          'Received',
+          for (final m in modes) modeLabel(m),
+          'Waiting',
+          'Rejected',
+        ],
+        rows: [for (final p in e.people) person(p, _personName(p, input))],
+        total: input.onePerson ? null : person(t, 'Total'),
+      ),
+      payments(CollectedStatus.received),
+      if (t.waiting.count > 0) payments(CollectedStatus.waiting),
+      if (t.rejected.count > 0) payments(CollectedStatus.rejected),
     ],
   );
 }

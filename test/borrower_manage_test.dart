@@ -312,6 +312,27 @@ void main() {
     });
   });
 
+  testWidgets('"Added by" on the profile, only when an employee added them', (
+    tester,
+  ) async {
+    final server = FakeBorrowerServer()..seed(name: 'By Lender');
+    server.seed(name: 'By Employee')['addedBy'] = {
+      'id': 'e1',
+      'name': 'Suresh',
+      'active': false,
+    };
+    await pumpApp(tester, server);
+    await tester.tap(find.text('By Employee'));
+    await tester.pumpAndSettle();
+    expect(find.text('Added by Suresh'), findsNWidgets(2)); // card, activity
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('By Lender'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Added by'), findsNothing);
+    expect(find.text('Borrower added'), findsOneWidget);
+  });
+
   group('Edit page', () {
     testWidgets('pre-filled, Aadhaar masked, Save only after a change', (
       tester,

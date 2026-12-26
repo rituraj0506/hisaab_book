@@ -58,6 +58,11 @@ const borrowerRepository = {
     return null;
   },
 
+  /** True when a borrower of this owner, live or deleted, has this value. */
+  async isUsed(ownerId, field, value) {
+    return Boolean(await Borrower.exists({ ownerId, [field]: value }));
+  },
+
   /** Newest first. Returns limit + 1 rows so the caller knows if there is a next page. */
   /** `idsByNumber`: borrowers whose loans' vehicle / chassis number matches the search. */
   list(ownerId, { search, limit, cursor, status = 'active', idsByNumber = [] }) {

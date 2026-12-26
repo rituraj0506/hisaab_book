@@ -115,6 +115,45 @@ test('the same due is not collected twice: refused while the first one waits, fr
   expect((await collect(e, loan.id, { amount: 2200 })).status).toBe(409);
 });
 
+test('an EMI with paise: less, the rest later, and more than the EMI', async () => {
+  const start = async () => {
+    const owner = await registerOwner({ name: 'Ramesh Traders' });
+    const e = await createEmployee(owner, { name: 'Suresh Collector' });
+    const borrower = await createBorrower(owner, { name: 'Paise Person' });
+    // 64 000 in 12 weekly EMIs; the first is due today.
+    const made = await as(owner, 'post', '/loans', {
+      ...terms(borrower.id), principal: 50000, givenOn: addDays(TODAY, -7),
+      interest: { mode: 'rate', ratePercent: 28, ratePer: 'loan' }, emi: { count: 12, frequency: 'weekly' },
+    });
+    await as(owner, 'post', '/employees/assign', { borrowerIds: [borrower.id], employeeId: e.id });
+    const id = made.body.data.loan.id;
+    const due = async () => {
+      const l = (await as(e, 'get', `/staff/borrowers/${borrower.id}`)).body.data.borrower.loans[0];
+      return { today: l.dueToday, late: l.late.amount, next: l.nextDue?.amount };
+    };
+    const take = async (amount) => {
+      const c = await collect(e, id, { amount });
+      expect(c.status).toBe(201);
+      expect((await as(owner, 'post', `/collection-requests/${c.body.data.collection.id}/approve`)).status).toBe(200);
+    };
+    return { e, id, due, take };
+  };
+
+  const less = await start();
+  expect(await less.due()).toEqual({ today: 5333.33, late: 0, next: 5333.33 });
+  await less.take(2300);
+  expect(await less.due()).toEqual({ today: 3033.33, late: 0, next: 3033.33 });
+  // The rest in two parts, both waiting: up to the last paisa, not one more.
+  expect((await collect(less.e, less.id, { amount: 1000.5 })).status).toBe(201);
+  expect((await collect(less.e, less.id, { amount: 2032.84 })).status).toBe(409);
+  expect((await collect(less.e, less.id, { amount: 2032.83 })).status).toBe(201);
+
+  // More: this EMI is paid, the rest goes into the next one.
+  const more = await start();
+  await more.take(10000);
+  expect(await more.due()).toEqual({ today: 0, late: 0, next: 666.66 });
+});
+
 test('double tap and weak network: one collection; the same key for another amount is refused', async () => {
   const { e, loan } = await setup();
   const key = 'collect-key-1';

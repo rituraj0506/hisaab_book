@@ -83,6 +83,25 @@ test('approved late: no penalty for the days it waited', async () => {
   expect([l.penaltyLeft, l.overdueCount]).toEqual([50, 1]); // only the second EMI is late
 });
 
+test('list: how much is more than what is due now, only for the lender', async () => {
+  const { owner, e, loan } = await setup(); // 6 600 due now, 100 penalty
+  const above = async () => (await get(owner, '/collection-requests')).items.map((i) => [i.amount, i.aboveDue]);
+  await reject(owner, await collect(e, loan, { amount: 7000.5 }));
+  expect((await get(owner, '/collection-requests?status=rejected')).items[0]).not.toHaveProperty('aboveDue');
+  await collect(e, loan, { amount: 4000 });
+  await collect(e, loan, { amount: 2600 });
+  await collect(e, loan, { amount: 100, purpose: 'penalty' });
+  expect(await above()).toEqual([[4000, 0], [2600, 0], [100, 0]]);
+  // The lender takes 2 200 of the same due: now 2 200 of the later one is too much.
+  await as(owner, 'post', `/loans/${loan.id}/payments`, { amount: 2200, mode: 'cash', date: TODAY });
+  expect(await above()).toEqual([[4000, 0], [2600, 2200], [100, 0]]);
+  expect((await get(e, '/staff/collections')).items[0]).not.toHaveProperty('aboveDue');
+
+  const other = await giveLoan(owner, { id: loan.borrower.id });
+  await collect(e, other, { amount: 7000.5 });
+  expect((await above()).at(-1)).toEqual([7000.5, 400.5]);
+});
+
 test('list: waiting oldest first, totals per employee, filters; Home count', async () => {
   const { owner, e, loan } = await setup();
   const e2 = await createEmployee(owner, { name: 'Bina Collector' });

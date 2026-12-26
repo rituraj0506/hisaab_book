@@ -258,10 +258,12 @@ class StaffLoan extends Equatable {
 
   /// What can be collected while something waits; the server refuses more, so
   /// the same EMI is not collected twice.
-  double get emiStillDue => _less(late.amount + dueToday, _waitingEmi);
+  double get emiStillDue => _less(dueNow, _waitingEmi);
   double get penaltyStillDue => _less(penaltyDue, waitingPenalty);
 
   double get _waitingEmi => _less(waiting, waitingPenalty);
+
+  double get dueNow => late.amount + dueToday;
 
   /// Nothing waits: any amount, also an advance.
   bool get emiWaiting => _waitingEmi > 0;
@@ -327,6 +329,7 @@ class StaffCollection extends Equatable {
     this.note,
     this.reason,
     this.createdAt,
+    this.aboveDue = 0,
   });
 
   factory StaffCollection.fromJson(Map<String, dynamic> json) {
@@ -352,6 +355,7 @@ class StaffCollection extends Equatable {
       loanKind: loan['kind'] as String,
       lenderName: lender['name'] as String,
       lenderMobile: lender['mobile'] as String?,
+      aboveDue: _num(json['aboveDue']),
     );
   }
 
@@ -376,6 +380,17 @@ class StaffCollection extends Equatable {
   final String lenderName;
   final String? lenderMobile;
 
+  /// For the lender, while it waits: how much is more than what is due now.
+  final double aboveDue;
+
   @override
-  List<Object?> get props => [id, receiptNo, status, amount, date, reason];
+  List<Object?> get props => [
+    id,
+    receiptNo,
+    status,
+    amount,
+    date,
+    reason,
+    aboveDue,
+  ];
 }

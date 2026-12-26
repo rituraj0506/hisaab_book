@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hisabbook/core/network/dio_client.dart';
 import 'package:hisabbook/core/network/secure_storage.dart';
 import 'package:hisabbook/core/theme/app_theme.dart';
+import 'package:hisabbook/features/reports/data/models/employee_collection_models.dart';
 import 'package:hisabbook/features/reports/data/models/kamai_models.dart';
 import 'package:hisabbook/features/reports/data/models/par_models.dart';
 import 'package:hisabbook/features/reports/data/models/statement_models.dart';
@@ -25,6 +26,7 @@ import 'helpers/fake_adapter.dart';
 import 'kamai_test.dart'
     show
         FakeReportsRepository,
+        employeeCollectionsJson,
         monthJson,
         parJson,
         sampleStatementJson,
@@ -48,6 +50,9 @@ Future<Uint8List> build(ReportType type, {int rows = 2}) => buildReportPdf(
     generatedAt: DateTime(2027, 1, 31, 18, 5),
     statement: type.isStatement
         ? ReportStatement.fromJson(sampleStatementJson(type, rows: rows))
+        : null,
+    employees: type == ReportType.employees
+        ? EmployeeCollections.fromJson(employeeCollectionsJson(who: 'all'))
         : null,
     par: type == ReportType.par ? ParReport.fromJson(parJson()) : null,
     kamai: type == ReportType.kamai
@@ -86,55 +91,52 @@ void main() {
       expect(ReportType.values.where((t) => t.isStatement), hasLength(6));
     });
 
-    test(
-      'GET /reports/statement: type, from, to (overdue: dates optional, 18 Dec 2026)',
-      () async {
-        FlutterSecureStorage.setMockInitialValues({});
-        final adapter = FakeAdapter(
-          (o) => (
-            200,
-            {
-              'success': true,
-              'data': {
-                'statement': sampleStatementJson(
-                  ReportType.values.firstWhere(
-                    (t) => t.api == o.queryParameters['type'],
-                  ),
+    test('GET /reports/statement: type, from, to (overdue: dates optional, 18 Dec 2026)', () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final adapter = FakeAdapter(
+        (o) => (
+          200,
+          {
+            'success': true,
+            'data': {
+              'statement': sampleStatementJson(
+                ReportType.values.firstWhere(
+                  (t) => t.api == o.queryParameters['type'],
                 ),
-              },
+              ),
             },
-          ),
-        );
-        final dio = Dio(BaseOptions(baseUrl: 'http://test/api/v1'))
-          ..httpClientAdapter = adapter;
-        final repo = ReportsRepositoryImpl(
-          DioClient(storage: SecureStorage(), dio: dio),
-        );
-        await repo.statement(
-          ReportType.lent,
-          from: DateTime(2027, 1, 1),
-          to: DateTime(2027, 1, 31),
-        );
-        expect(adapter.requests.last.path, '/reports/statement');
-        expect(adapter.requests.last.queryParameters, {
-          'type': 'lent',
-          'from': '2027-01-01',
-          'to': '2027-01-31',
-        });
-        await repo.statement(
-          ReportType.overdue,
-          from: DateTime(2027, 1, 1),
-          to: DateTime(2027, 1, 31),
-        );
-        expect(adapter.requests.last.queryParameters, {
-          'type': 'overdue',
-          'from': '2027-01-01',
-          'to': '2027-01-31',
-        });
-        await repo.statement(ReportType.overdue);
-        expect(adapter.requests.last.queryParameters, {'type': 'overdue'});
-      },
-    );
+          },
+        ),
+      );
+      final dio = Dio(BaseOptions(baseUrl: 'http://test/api/v1'))
+        ..httpClientAdapter = adapter;
+      final repo = ReportsRepositoryImpl(
+        DioClient(storage: SecureStorage(), dio: dio),
+      );
+      await repo.statement(
+        ReportType.lent,
+        from: DateTime(2027, 1, 1),
+        to: DateTime(2027, 1, 31),
+      );
+      expect(adapter.requests.last.path, '/reports/statement');
+      expect(adapter.requests.last.queryParameters, {
+        'type': 'lent',
+        'from': '2027-01-01',
+        'to': '2027-01-31',
+      });
+      await repo.statement(
+        ReportType.overdue,
+        from: DateTime(2027, 1, 1),
+        to: DateTime(2027, 1, 31),
+      );
+      expect(adapter.requests.last.queryParameters, {
+        'type': 'overdue',
+        'from': '2027-01-01',
+        'to': '2027-01-31',
+      });
+      await repo.statement(ReportType.overdue);
+      expect(adapter.requests.last.queryParameters, {'type': 'overdue'});
+    });
 
     test('ranges and file name', () {
       final today = DateTime(2027, 1, 20);
@@ -171,7 +173,8 @@ void main() {
         final bytes = await build(type);
         expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-');
         expect(bytes.length, greaterThan(2000));
-        expect(pageCount(bytes), 1);
+        // By employee has four tables: totals, received, waiting, rejected.
+        expect(pageCount(bytes), type == ReportType.employees ? 2 : 1);
       });
     }
 
@@ -262,7 +265,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('lists all eight reports; this month by default', (tester) async {
+    testWidgets('lists every report; this month by default', (tester) async {
       await pumpPage(tester);
       for (final t in ReportType.values) {
         await see(tester, find.text(t.title));
@@ -277,6 +280,8 @@ void main() {
       (tester) async {
         final repo = await pumpPage(tester);
         await see(tester, find.text('Last month'));
+        await tester.ensureVisible(find.text('Last month'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Last month'));
         await tester.pumpAndSettle();
         await see(tester, find.text('1 Dec 2026 to 31 Dec 2026'));

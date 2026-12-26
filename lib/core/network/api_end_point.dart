@@ -80,6 +80,7 @@ class ApiEndPoint {
   // Employees (the lender's side)
   static const String employees = '/employees';
   static const String employeesAssign = '/employees/assign';
+  static const String employeesLate = '/employees/late-borrowers';
   static String employee(String id) => '/employees/$id';
   static String employeeDisable(String id) => '/employees/$id/disable';
   static String employeeEnable(String id) => '/employees/$id/enable';
@@ -107,5 +108,6 @@ class ApiEndPoint {
   // Dealer names used on loans ("Assigned to"), for the report filter.
   static const String loanDealers = '/loans/dealers';
   static const String reportStatement = '/reports/statement';
+  static const String reportEmployees = '/reports/employees';
   static const String reportMonthly = '/reports/monthly';
 }

@@ -12,6 +12,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../loans/presentation/widgets/loan_form_widgets.dart';
 import '../../../loans/data/models/loan_asset.dart';
+import '../../data/models/employee_collection_models.dart';
 import '../../data/models/kamai_models.dart';
 import '../../data/models/statement_models.dart';
 import '../../domain/reports_repository.dart';
@@ -61,6 +62,7 @@ Future<void> shareReportWithPhone(
 
 /// Quick time choices for reports that need a from–to range.
 enum ReportRange {
+  today('Today'),
   thisMonth('This month'),
   lastMonth('Last month'),
   last3Months('Last 3 months'),
@@ -79,6 +81,7 @@ enum ReportRange {
     final t = DateTime(today.year, today.month, today.day);
     DateTime monthEnd(int y, int m) => DateTime(y, m + 1, 0);
     return switch (this) {
+      ReportRange.today => DateTimeRange(start: t, end: t),
       thisMonth => DateTimeRange(
         start: DateTime(t.year, t.month),
         end: monthEnd(t.year, t.month),
@@ -171,9 +174,7 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
   /// Risk, Profit (owner, 18 Dec 2026) and every statement report can be
   /// narrowed to one dealer.
   bool get _dealerFilter =>
-      _type.isStatement ||
-      _type == ReportType.par ||
-      _type == ReportType.kamai;
+      _type.isStatement || _type == ReportType.par || _type == ReportType.kamai;
 
   String? get _assignedToLabel => switch (_assignedTo) {
     null => null,
@@ -265,6 +266,13 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
                 allLoans: _allLoans,
                 assignedTo: _assignedTo,
                 show: _show,
+              )
+            : null,
+        employees: _type == ReportType.employees
+            ? await repo.employeeCollections(
+                from: _range.start,
+                to: _range.end,
+                who: EmployeeCollections.all,
               )
             : null,
         par: _type == ReportType.par

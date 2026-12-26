@@ -32,7 +32,9 @@ class BorrowerActivity extends StatelessWidget {
         _Row(
           icon: Icons.person_add_alt_1_rounded,
           color: AppColors.textSecondary,
-          title: 'Borrower added',
+          title: borrower.addedBy == null
+              ? 'Borrower added'
+              : 'Added by ${borrower.addedBy!.name}',
           time: created,
           last: true,
         ),

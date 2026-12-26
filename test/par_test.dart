@@ -175,6 +175,8 @@ void main() {
         200,
         scrollable: _list,
       );
+      await tester.ensureVisible(find.text('Suresh'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Suresh'));
       await tester.pumpAndSettle();
       expect(find.text('Still to collect'), findsOneWidget);

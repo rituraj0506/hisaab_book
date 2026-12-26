@@ -1,6 +1,7 @@
 import '../../../core/network/api_end_point.dart';
 import '../../../core/network/dio_client.dart';
 import '../domain/reports_repository.dart';
+import 'models/employee_collection_models.dart';
 import 'models/kamai_models.dart';
 import '../../loans/data/models/loan_draft.dart';
 import 'models/monthly_models.dart';
@@ -112,6 +113,28 @@ class ReportsRepositoryImpl implements ReportsRepository {
       throw ApiException('Could not read the report. Try again.');
     }
     return ReportStatement.fromJson(statement);
+  }
+
+  @override
+  Future<EmployeeCollections> employeeCollections({
+    required DateTime from,
+    required DateTime to,
+    String? who,
+  }) async {
+    final body = await _client.get<Map<String, dynamic>>(
+      ApiEndPoint.reportEmployees,
+      query: {
+        'from': LoanDraft.ymd(from),
+        'to': LoanDraft.ymd(to),
+        'who': ?who,
+      },
+    );
+    final data = body['data'] as Map<String, dynamic>? ?? const {};
+    final report = data['report'];
+    if (report is! Map<String, dynamic>) {
+      throw ApiException('Could not read the report. Try again.');
+    }
+    return EmployeeCollections.fromJson(report);
   }
 
   @override

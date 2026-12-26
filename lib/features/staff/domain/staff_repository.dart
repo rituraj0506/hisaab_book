@@ -1,3 +1,4 @@
+import '../../borrowers/data/models/borrower_form_data.dart';
 import '../../payments/data/models/payment_models.dart'
     show PaymentMode, PaymentPurpose;
 import '../data/models/staff_models.dart';
@@ -13,6 +14,13 @@ abstract class StaffRepository {
 
   /// With address and loans. ApiException 404 once they are given to somebody else.
   Future<StaffBorrower> getBorrower(String id);
+
+  /// Saved at once and assigned to this employee. ApiException 409
+  /// BORROWER_MOBILE_EXISTS: the number is in use, [confirmNew] adds anyway.
+  Future<StaffBorrower> addBorrower(
+    BorrowerFormData data, {
+    bool confirmNew = false,
+  });
 
   /// Money collected: waits for the lender. The same [idempotencyKey] again gives
   /// the first one back.

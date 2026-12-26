@@ -638,6 +638,17 @@ class _CollectorCard extends StatelessWidget {
             ),
           ),
         ),
+        if (borrower.addedBy != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'Added by ${borrower.addedBy!.name}',
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
       ],
     );
   }

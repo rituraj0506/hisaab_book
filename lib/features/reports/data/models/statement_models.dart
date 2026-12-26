@@ -12,6 +12,11 @@ enum ReportType {
     'Collection',
     'Every payment received, and where it went',
   ),
+  employees(
+    'employees',
+    'Collection by employee',
+    'Who collected how much, and what waits for approval',
+  ),
   lent(
     'lent',
     'Loans given',
@@ -62,7 +67,8 @@ enum ReportType {
   bool get timeOptional => this == overdue || hasScope;
 
   /// Shows the time chips on the Download reports page.
-  bool get hasTime => needsRange || timeOptional || this == kamai;
+  bool get hasTime =>
+      needsRange || timeOptional || this == kamai || this == employees;
 }
 
 /// Expected repayments: which EMIs to list (owner, 18 Dec 2026).

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../employees/presentation/widgets/popup_card.dart';
 import '../../../loans/presentation/widgets/loan_form_widgets.dart';
 import '../../../payments/data/models/payment_models.dart'
     show PaymentMode, PaymentPurpose;
@@ -79,7 +80,39 @@ class _StaffCollectSheetState extends State<StaffCollectSheet> {
     if (picked != null) setState(() => _date = picked);
   }
 
+  /// More than what is due now: an advance, or a typing mistake.
+  Future<bool> _confirmed(double amount) async {
+    final l = widget.loan;
+    // While something waits the server refuses more than the due.
+    if (_penalty || l.emiWaiting) return true;
+    final extra = ((amount - l.dueNow) * 100).round() / 100;
+    if (extra <= 0) return true;
+    return PopupCard.confirm(
+      context,
+      icon: Icons.warning_amber_rounded,
+      color: AppColors.byaj,
+      title: l.dueNow > 0 ? 'More than what is due' : 'Nothing is due now',
+      message: 'Check the amount with ${widget.borrowerName}.',
+      action: 'Yes, collect',
+      children: [
+        PopupPoints([
+          if (l.dueNow > 0)
+            (Icons.event_available_rounded, 'Due now: ${inr(l.dueNow)}'),
+          (Icons.payments_outlined, 'You entered: ${inr(amount)}'),
+          (
+            Icons.fast_forward_rounded,
+            l.kind == 'emi'
+                ? '${inr(extra)} will go to the next EMIs'
+                : '${inr(extra)} will be taken in advance',
+          ),
+        ]),
+      ],
+    );
+  }
+
   Future<void> _save() async {
+    final amount = parseAmount(_amount.text)!;
+    if (!await _confirmed(amount) || !mounted) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -87,7 +120,7 @@ class _StaffCollectSheetState extends State<StaffCollectSheet> {
     try {
       final saved = await context.read<StaffRepository>().collect(
         widget.loan.id,
-        amount: parseAmount(_amount.text)!,
+        amount: amount,
         date: _date,
         mode: _mode,
         purpose: _purpose,

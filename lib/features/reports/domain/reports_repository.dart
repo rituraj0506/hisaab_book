@@ -1,3 +1,4 @@
+import '../data/models/employee_collection_models.dart';
 import '../data/models/kamai_models.dart';
 import '../data/models/monthly_models.dart';
 import '../data/models/par_models.dart';
@@ -35,6 +36,14 @@ abstract class ReportsRepository {
     bool allLoans = false,
     String? assignedTo,
     ExpectedShow show = ExpectedShow.all,
+  });
+
+  /// Who collected how much. [who]: null = totals only, "all" = with every
+  /// payment, "self" (the lender) or an employee id = only that person.
+  Future<EmployeeCollections> employeeCollections({
+    required DateTime from,
+    required DateTime to,
+    String? who,
   });
 
   /// Dealer names already used on loans ("Assigned to"), A–Z.

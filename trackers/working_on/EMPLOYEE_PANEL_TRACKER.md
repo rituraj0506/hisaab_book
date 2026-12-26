@@ -42,7 +42,8 @@ Words used here: **lender** = the client (AK Finance), **employee** = the person
 Decided by the owner, 25 Dec 2026: **D4** = no total left; **D6** = the lender assigns by days late (31–60,
 61–90 …) and the employee sees only what was assigned; **D9** = count on Home. **D7** was built as
 recommended (the owner raised no change). **D5** = the borrower is assigned, many at
-once (e.g. 200 borrowers: 50 / 90 / 60 to three employees). D1, D2, D3 decided as recommended (25 Dec 2026). D8 is still open.
+once (e.g. 200 borrowers: 50 / 90 / 60 to three employees). D1, D2, D3 decided as recommended (25 Dec 2026). D8 decided as
+recommended (26 Dec 2026).
 
 | # | Question | Recommended | Other options | Needed before |
 |---|---|---|---|---|
@@ -170,21 +171,21 @@ the totals match to the rupee.
 **Exit gate:** employee totals equal the lender's collection report for the same dates.
 
 **Feature 6 — Who collected how much**
-- [ ] 6.1 Backend: per employee and dates: approved, pending, rejected, cash / UPI / bank, count;
+- [x] 6.1 Backend: per employee and dates: approved, pending, rejected, cash / UPI / bank, count;
       collections by the lender as their own row.
-- [ ] 6.2 App: Collection by employee, details per employee, PDF and Excel.
+- [x] 6.2 App: Collection by employee, details per employee, PDF and Excel.
 - Tests: sum of all rows = the existing collection report; undone payments left out; a disabled
   employee still shows in old dates; a moved borrower keeps old collections with the old employee.
 
 **Feature 7 — Assign by risk (days late)** (needs D6)
-- [ ] 7.1 Backend: employee filter on PAR; assign the selected borrowers of a bucket.
-- [ ] 7.2 App: Risk → a bucket → select → Assign; employee sees their own late list by bucket.
+- [x] 7.1 Backend: employee filter on PAR; assign the selected borrowers of a bucket.
+- [x] 7.2 App: Risk → a bucket → select → Assign; employee sees their own late list by bucket.
 - Tests: bucket edges 30 / 31 / 60 / 61; a borrower with two loans in two buckets; the employee's
   risk view has no loan book, balance or percent.
 
 **Feature 8 — Employee adds a borrower** (needs D8)
-- [ ] 8.1 Backend: add (if switched on), assigned to that employee, `addedBy`.
-- [ ] 8.2 App: the borrower form for an employee; "Added by" on the lender's borrower page.
+- [x] 8.1 Backend: add (if switched on), assigned to that employee, `addedBy`.
+- [x] 8.2 App: the borrower form for an employee; "Added by" on the lender's borrower page.
 - Tests: duplicate or deleted borrower gives a plain message **without** that person's details;
   an employee cannot edit, delete or give a loan.
 
@@ -299,3 +300,39 @@ Take a database backup (`npm run backup`) before each deploy. Tests use the in-m
   already approved twice is not changed: the lender undoes the extra payment in the loan. After an
   approval the next EMI can be collected in advance, as before. Redesigned as asked: employee cards and
   sheet, login, reset password, turn off login and "Select how many" popups, the employee's home.
+- 26 Dec 2026: The two changes above were committed by the owner (6a3fcb3). More than all that is
+  left on the loan is refused as before; the owner agreed to keep this. An amount above what is due now (late +
+  today) is allowed as an advance, but the employee is asked first ("More than what is due"), and the lender sees
+  "₹X more than what is due now" on it in Approvals (`aboveDue`, worked out as the loan stands today, so it also
+  shows when the lender took the same due meanwhile). Tests: part of an EMI with paise, the rest later, and more than
+  the EMI. Not yet seen on a phone.
+- 26 Dec 2026: **Feature 6 built.** Backend: `GET /reports/employees` (dates, one person or all),
+  `tests/employee_collections.test.js` (4). App: Reports > Employees (total, each employee, the lender as
+  "You"), one person's page with every payment (also from the employee's sheet: Collections), PDF and Excel
+  of everybody or one person, and "Collection by employee" in Download reports; a "Today" choice in the
+  report dates. `test/employee_collections_test.dart`. Counted by the day of collection. Received = saved on
+  loans, so all rows together equal the collection report; waiting and rejected are shown apart and never
+  added. Undone and cancelled ones are left out. An employee whose login is off is listed only when they have
+  something in the dates. Not yet seen on a phone.
+- 26 Dec 2026: Owner noticed that the "Add borrower" switch does nothing yet: it belongs to Feature 8, not
+  built. Owner chose Feature 6 first.
+- 26 Dec 2026: **Feature 7 built.** Owner: one section (31–60) to one employee, another (61–90) to another.
+  Backend: `GET /employees/late-borrowers`, `tests/employee_risk.test.js` (3). App: "Assign by days late" (from
+  Employees, and Reports > Risk: "Assign to employees"): sections with who has them now; everybody in a section
+  is ticked, some can be left out; asks before moving from another employee. The employee's Overdue list has the
+  same sections. `test/assign_by_late_test.dart` (5). A borrower with loans in two sections is in one only, that
+  of their most late loan. Borrowers stay with the employee when their days late change (D6). Instead of an
+  employee filter on the risk report (7.1), each section shows who has its borrowers. Backend 881, app 498
+  (1 skipped), analyzer clean. Not yet seen on a phone.
+- 26 Dec 2026: Owner said yes to D8 as recommended. **Feature 8 built.** Backend: `POST /staff/borrowers`,
+  `borrowers.addedBy`; `tests/staff_add_borrower.test.js` (7). App: "Add borrower" on the employee's home when
+  switched on, the lender's own form; "Added by" on the lender's borrower page (Collected by card and
+  Activity); 5 tests in `test/staff_test.dart` and `test/borrower_manage_test.dart`. Aadhaar or PAN in use
+  (live or deleted): refused, "ask your lender", never whose. Mobile in use: asks first, as families share
+  one. An employee cannot correct what they saved: the lender edits it. The lender gets no alert for a new
+  borrower. Backend 888, app 503 (1 skipped), analyzer clean. Not yet seen on a phone. All features are built.
+- 26 Dec 2026: Asked by the owner before pushing: check that nothing old broke. The 825 backend tests from before
+  the employee panel (90f1962), run unchanged on today's code: 823 pass; the other two only notice the additions
+  (new routes, a new count on the dashboard). New `tests/employee_panel_flow.test.js` (2): all 8 features in one
+  day; and money through an employee leaves the loan, its EMIs, dashboard, kamai and risk exactly as money taken by
+  the lender. Fixed a Feature 8 test that did not really turn the login off. Backend tests now 890.

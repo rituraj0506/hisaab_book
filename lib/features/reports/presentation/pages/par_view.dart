@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../borrowers/presentation/widgets/borrowers_empty_state.dart';
+import '../../../employees/presentation/pages/assign_by_late_page.dart';
 import '../../../loans/presentation/pages/loan_details_page.dart';
 import '../../../loans/presentation/widgets/loan_card.dart';
 import '../../../loans/presentation/widgets/loan_form_widgets.dart';
@@ -161,6 +162,12 @@ class _ParViewState extends State<ParView> {
                 onTap: cubit.selectBucket,
                 making: _making,
                 onDownload: _download,
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => AssignByLatePage.open(context),
+                icon: const Icon(Icons.group_add_rounded),
+                label: const Text('Assign to employees'),
               ),
               const SizedBox(height: 18),
               Row(

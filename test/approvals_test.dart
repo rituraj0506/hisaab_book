@@ -113,6 +113,13 @@ void main() {
   Iterable<String> posts() =>
       adapter.requests.where((r) => r.method == 'POST').map((r) => r.path);
 
+  testWidgets('more than what is due: marked, only that one', (tester) async {
+    server.all[1]['aboveDue'] = 47997;
+    await pump(tester);
+    expect(find.text('₹47,997 more than what is due now'), findsOneWidget);
+    expect(find.textContaining('more than what is due'), findsOneWidget);
+  });
+
   testWidgets(
     'waiting: per employee, approve saves it and it leaves the list',
     (tester) async {

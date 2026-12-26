@@ -2,6 +2,7 @@ import '../../../core/network/api_end_point.dart';
 import '../../../core/network/dio_client.dart';
 import '../domain/employees_repository.dart';
 import 'models/employee_model.dart';
+import 'models/late_borrower_model.dart';
 
 /// Talks to the backend's /employees API.
 class EmployeesRepositoryImpl implements EmployeesRepository {
@@ -52,6 +53,11 @@ class EmployeesRepositoryImpl implements EmployeesRepository {
       );
     }
   }
+
+  @override
+  Future<List<LateSection>> getLateSections() async => LateSection.listFromJson(
+    _data(await _client.get(ApiEndPoint.employeesLate)),
+  );
 
   @override
   Future<EmployeeLogin> addEmployee(EmployeeFormData data) async => _login(

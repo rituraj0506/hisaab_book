@@ -321,6 +321,37 @@ class _ApprovalCard extends StatelessWidget {
                 style: muted,
               ),
               if ((c.note ?? '').isNotEmpty) Text(c.note!, style: muted),
+              if (c.aboveDue > 0)
+                Container(
+                  margin: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.byajSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: AppColors.byaj,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${inr(c.aboveDue)} more than what is due now',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (c.status != CollectionStatus.pending)
                 Text(
                   c.reason == null

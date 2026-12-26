@@ -5,14 +5,16 @@ import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../borrowers/presentation/widgets/borrowers_empty_state.dart';
+import '../../../reports/presentation/pages/employee_collections_view.dart';
 import '../../data/models/employee_model.dart';
 import '../cubits/employees_cubit.dart';
 import '../widgets/employee_login_dialog.dart';
 import '../widgets/popup_card.dart';
 import 'assign_borrowers_page.dart';
+import 'assign_by_late_page.dart';
 import 'employee_form_page.dart';
 
-enum _Action { borrowers, edit, reset, turnOff, turnOn }
+enum _Action { borrowers, collections, edit, reset, turnOff, turnOn }
 
 /// "1 borrower", "50 borrowers".
 String borrowersText(int n) => '$n ${n == 1 ? 'borrower' : 'borrowers'}';
@@ -48,6 +50,8 @@ class EmployeesPage extends StatelessWidget {
       case _Action.borrowers:
         await AssignBorrowersPage.open(context, e);
         if (!cubit.isClosed) cubit.load();
+      case _Action.collections:
+        await PersonCollectionsPage.open(context, who: e.id, name: e.name);
       case _Action.edit:
         await EmployeeFormPage.open(context, initial: e);
       case _Action.turnOn:
@@ -167,7 +171,18 @@ class EmployeesPage extends StatelessWidget {
                 itemCount: state.items.length + 1,
                 separatorBuilder: (_, _) => const SizedBox(height: 12),
                 itemBuilder: (context, i) => i == 0
-                    ? _Unassigned(count: state.unassigned)
+                    ? Column(
+                        children: [
+                          _Unassigned(count: state.unassigned),
+                          const SizedBox(height: 10),
+                          _ByLate(
+                            onTap: () async {
+                              await AssignByLatePage.open(context);
+                              if (!cubit.isClosed) cubit.load();
+                            },
+                          ),
+                        ],
+                      )
                     : _EmployeeTile(
                         employee: state.items[i - 1],
                         onTap: () => _open(context, state.items[i - 1]),
@@ -221,6 +236,33 @@ class _Unassigned extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens the late borrowers by days late.
+class _ByLate extends StatelessWidget {
+  const _ByLate({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: AppColors.primaryBorder),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      onTap: onTap,
+      leading: const Icon(Icons.schedule_rounded, color: AppColors.primary),
+      title: const Text(
+        'Assign by days late',
+        style: TextStyle(fontWeight: FontWeight.w700),
+      ),
+      subtitle: const Text('31–60 days to one, 61–90 to another'),
+      trailing: const Icon(Icons.chevron_right_rounded),
+    ),
+  );
 }
 
 /// "Login off", "First login pending" or "Active".
@@ -501,6 +543,13 @@ class _EmployeeSheet extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 6),
+          const _ActionRow(
+            icon: Icons.payments_rounded,
+            color: AppColors.success,
+            title: 'Collections',
+            hint: 'What they collected, with every payment',
+            action: _Action.collections,
+          ),
           const _ActionRow(
             icon: Icons.edit_rounded,
             color: Color(0xFF0284C7),

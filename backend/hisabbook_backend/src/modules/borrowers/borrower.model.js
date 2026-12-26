@@ -47,6 +47,8 @@ const borrowerSchema = new mongoose.Schema(
     // The employee who collects from this borrower (all their loans); none = nobody yet.
     // Not the loan's "Assigned to", which is the dealer.
     collectorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // The employee who added them; none = the lender did. Never changes.
+    addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     // Set when the borrower is deleted after having loans: hidden, not erased,
     // so old loans keep their history and the borrower can be restored.
     archivedAt: { type: Date, default: null },

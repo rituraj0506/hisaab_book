@@ -4,14 +4,14 @@ const { requireAuth, requireStaff, assertAllowed } = require('../../middlewares/
 const validate = require('../../middlewares/validate.middleware');
 const asyncHandler = require('../../utils/asyncHandler');
 const ApiResponse = require('../../utils/ApiResponse');
-const { borrowerIdParams } = require('../borrowers/borrower.validation');
+const { borrowerIdParams, staffBorrowerSchema } = require('../borrowers/borrower.validation');
 const ApiError = require('../../utils/ApiError');
 const { objectId } = require('../borrowers/borrower.validation');
 const { collectPaymentSchema, loanIdParams } = require('../payments/payment.validation');
 const { idempotencyKey } = require('../loans/loan.validation');
 const { REQUEST_STATUS } = require('../collection_requests/collection_request.model');
 const { createRequest, listOwn, cancelOwn } = require('../collection_requests/collection_request.service');
-const { VIEW, getHome, listBorrowers, getBorrower } = require('./staff.service');
+const { VIEW, getHome, listBorrowers, getBorrower, addBorrower } = require('./staff.service');
 
 const borrowersQuery = z.object({
   view: z.enum(Object.values(VIEW), { error: 'Choose all, today or overdue' }).default(VIEW.ALL),
@@ -39,6 +39,15 @@ router.get(
     const { view } = req.valid.query;
     if (NEEDS[view]) assertAllowed(req.user, NEEDS[view]);
     return ApiResponse.ok(res, await listBorrowers(req.user, { view }));
+  }),
+);
+// A new borrower, never a loan (Feature 8).
+router.post(
+  '/borrowers',
+  validate({ body: staffBorrowerSchema }),
+  asyncHandler(async (req, res) => {
+    assertAllowed(req.user, 'addBorrower');
+    return ApiResponse.created(res, { borrower: await addBorrower(req.user, req.valid.body) }, 'Borrower added');
   }),
 );
 router.get(

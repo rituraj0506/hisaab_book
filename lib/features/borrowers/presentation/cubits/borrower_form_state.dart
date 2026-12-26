@@ -1,6 +1,15 @@
 part of 'borrower_form_cubit.dart';
 
-enum BorrowerFormStatus { editing, saving, saved, deletedMatch, failure }
+enum BorrowerFormStatus {
+  editing,
+  saving,
+  saved,
+  deletedMatch,
+
+  /// Employee only: the mobile number is in use (whose is not told).
+  mobileUsed,
+  failure,
+}
 
 class BorrowerFormState extends Equatable {
   const BorrowerFormState({

@@ -275,6 +275,7 @@ void main() {
       await tester.tap(find.text('Suresh Kumar'));
       await tester.pumpAndSettle();
       expect(find.text('Never'), findsOneWidget); // last login
+      expect(find.text('Collections'), findsOneWidget);
       await tester.tap(find.text('Edit details'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('employee-designation')), '');

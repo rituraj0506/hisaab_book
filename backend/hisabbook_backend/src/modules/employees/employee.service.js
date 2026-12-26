@@ -9,10 +9,14 @@ const bcrypt = require('bcrypt');
 const User = require('../users/user.model');
 const userRepository = require('../users/user.repository');
 const borrowerRepository = require('../borrowers/borrower.repository');
+const Borrower = require('../borrowers/borrower.model');
 const ApiError = require('../../utils/ApiError');
 const { temporaryPassword } = require('../../utils/temporary_password');
 const { ROLES, USER_STATUS, permissionsOf } = require('../../constants/roles');
 const { BCRYPT_ROUNDS } = require('../auth/auth.service');
+const { todayInIndia } = require('../loans/loan.validation');
+const { openLoanRows } = require('../collections/collection.service');
+const { BUCKETS, bucketOf } = require('../reports/par.service');
 
 const formatDate = (d) => (d ? d.toISOString().slice(0, 10) : null);
 const parseDate = (ymd) => new Date(`${ymd}T00:00:00Z`);
@@ -172,5 +176,48 @@ async function assignBorrowers(ownerId, { borrowerIds, employeeId }) {
   return { changed: items.length };
 }
 
+/**
+ * Late borrowers by days late, to give a section (31–60, 61–90 …) to an employee (Feature 7).
+ * A borrower goes to one employee with all their loans, so they are in one section only: that of
+ * their most late loan. The late amount is of all their loans, as the employee sees it.
+ */
+async function lateBorrowers(ownerId) {
+  const today = todayInIndia();
+  const rows = (await openLoanRows(ownerId, today, today)).filter((r) => r.loan.daysOverdue > 0 && r.loan.borrower);
+  const late = new Map();
+  for (const { loan, overdue } of rows) {
+    const b = late.get(loan.borrower.id) ?? { days: 0, paise: 0, loans: 0 };
+    b.days = Math.max(b.days, loan.daysOverdue);
+    b.paise += overdue.amountPaise;
+    b.loans += 1;
+    late.set(loan.borrower.id, b);
+  }
+  const [borrowers, names] = await Promise.all([
+    Borrower.find({ ownerId, _id: { $in: [...late.keys()] }, archivedAt: null })
+      .select('name mobile address collectorId').lean(),
+    userRepository.employeeNames(ownerId),
+  ]);
+  const items = borrowers.map((b) => {
+    const l = late.get(b._id.toString());
+    return {
+      id: b._id.toString(),
+      name: b.name,
+      mobile: b.mobile,
+      village: b.address?.city ?? b.address?.line ?? null,
+      bucket: bucketOf(l.days).key,
+      days: l.days,
+      lateAmount: l.paise / 100,
+      lateLoans: l.loans,
+      collector: names.get(String(b.collectorId)) ?? null,
+    };
+  }).sort((a, b) => b.days - a.days || b.lateAmount - a.lateAmount || a.id.localeCompare(b.id));
+  return {
+    asOf: today,
+    buckets: BUCKETS.filter((b) => b.from > 0).map(({ key, label }) => ({ key, label })),
+    items,
+  };
+}
+
 module.exports = {
+  lateBorrowers,
   assignBorrowers, createEmployee, listEmployees, getEmployee, updateEmployee, setActive, resetPassword };

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisabbook/core/theme/app_theme.dart';
+import 'package:hisabbook/features/reports/data/models/employee_collection_models.dart';
 import 'package:hisabbook/features/reports/data/models/kamai_models.dart';
 import 'package:hisabbook/features/reports/data/models/par_models.dart';
 import 'package:hisabbook/features/reports/data/models/statement_models.dart';
@@ -20,7 +21,7 @@ import 'package:hisabbook/features/reports/presentation/pages/report_pdf_page.da
 import 'package:xml/xml.dart';
 
 import 'kamai_test.dart'
-    show FakeReportsRepository, monthJson, parJson, sampleStatementJson;
+    show FakeReportsRepository, employeeCollectionsJson, monthJson, parJson, sampleStatementJson;
 
 ReportPdfInput inputFor(
   ReportType type, {
@@ -35,7 +36,8 @@ ReportPdfInput inputFor(
           statement ?? sampleStatementJson(type, rows: rows),
         )
       : null,
-  par: type == ReportType.par ? ParReport.fromJson(parJson()) : null,
+employees: type == ReportType.employees ? EmployeeCollections.fromJson(employeeCollectionsJson(who: 'all')) : null,
+    par: type == ReportType.par ? ParReport.fromJson(parJson()) : null,
   kamai: type == ReportType.kamai
       ? KamaiReport.fromJson(monthJson(2027))
       : null,
