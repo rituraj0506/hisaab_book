@@ -69,6 +69,8 @@ Future<Uint8List> buildReportPdf(
 
   doc.addPage(
     pw.MultiPage(
+      // The package stops at 20 pages in debug builds; a long report is fine.
+      maxPages: 10000,
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
       // A truly wide page for wide tables. (orientation: landscape would keep a
       // tall page and turn the text sideways, which reads badly on a phone.)

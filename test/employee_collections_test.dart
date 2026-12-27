@@ -1,4 +1,5 @@
 // Employee panel, Feature 6: who collected how much (screen, one person, files).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -39,6 +40,18 @@ ReportTables tables(String who) => reportTables(
   ),
 );
 
+/// The list loads; the payments for a file never come.
+class _SilentServer extends FakeReportsRepository {
+  @override
+  Future<EmployeeCollections> employeeCollections({
+    required DateTime from,
+    required DateTime to,
+    String? who,
+  }) => who == 'all'
+      ? Completer<EmployeeCollections>().future
+      : super.employeeCollections(from: from, to: to, who: who);
+}
+
 void main() {
   late FakeReportsRepository repo;
   late List<(String, ReportFormat, Uint8List)> shared;
@@ -48,7 +61,12 @@ void main() {
     shared = [];
   });
 
-  Future<void> pump(WidgetTester tester, {String? who, String? name}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    String? who,
+    String? name,
+    Future<void>? shareEnds,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
@@ -76,8 +94,10 @@ void main() {
                 child: EmployeeCollectionsView(
                   who: who,
                   name: name,
-                  share: (bytes, file, format) async =>
-                      shared.add((file, format, bytes)),
+                  share: (bytes, file, format) {
+                    shared.add((file, format, bytes));
+                    return shareEnds ?? Future.value();
+                  },
                   fonts: () async => (
                     regular: font('Roboto-Regular.ttf'),
                     bold: font('Roboto-Bold.ttf'),
@@ -175,9 +195,38 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 500));
     });
     await tester.pumpAndSettle();
-    expect(repo.employeeCalls.last.$3, 'e1');
+    // Made from what is on the screen: not asked for again.
+    expect(repo.employeeCalls.where((c) => c.$3 == 'e1'), hasLength(1));
     expect(shared.last.$1, startsWith('akfinance_employees_suresh-kumar_2'));
     expect(latin1.decode(shared.last.$3.sublist(0, 4)), '%PDF');
+  });
+
+  testWidgets('the server never answers: a message, not "Making…" for ever', (
+    tester,
+  ) async {
+    repo = _SilentServer();
+    await pump(tester);
+    await tap(tester, find.byKey(const ValueKey('employees-pdf')));
+    expect(find.text('Making…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pump();
+    expect(find.text('Making…'), findsNothing);
+    expect(
+      find.text('Server is taking too long. Please try again.'),
+      findsOneWidget,
+    );
+    expect(shared, isEmpty);
+  });
+
+  testWidgets('the share sheet stays open: the buttons work again', (
+    tester,
+  ) async {
+    await pump(tester, shareEnds: Completer<void>().future);
+    await tap(tester, find.byKey(const ValueKey('employees-excel')));
+    expect(shared, hasLength(1));
+    expect(find.text('Making…'), findsNothing);
+    await tap(tester, find.byKey(const ValueKey('employees-excel')));
+    expect(shared, hasLength(2));
   });
 
   testWidgets('Reports tab: Employees', (tester) async {

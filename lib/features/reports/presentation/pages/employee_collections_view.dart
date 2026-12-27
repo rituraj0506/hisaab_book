@@ -176,17 +176,31 @@ class _EmployeeCollectionsViewState extends State<EmployeeCollectionsView> {
     _reload();
   }
 
+  /// A file is never waited for longer than this.
+  static const _patience = Duration(seconds: 30);
+
   Future<void> _download(ReportFormat format) async {
     if (_making != null) return;
     final user = context.read<AuthCubit>().state.user;
     setState(() => _making = format);
     try {
-      // Everybody's payments are only loaded for the file.
-      final report = await _repository.employeeCollections(
-        from: _dates.start,
-        to: _dates.end,
-        who: widget.who ?? EmployeeCollections.all,
-      );
+      // One person's payments are on the screen already; everybody's are only
+      // loaded for the file.
+      final loaded = widget.who == null ? null : _report;
+      final report =
+          loaded ??
+          await _repository
+              .employeeCollections(
+                from: _dates.start,
+                to: _dates.end,
+                who: widget.who ?? EmployeeCollections.all,
+              )
+              .timeout(
+                _patience,
+                onTimeout: () => throw ApiException(
+                  'Server is taking too long. Please try again.',
+                ),
+              );
       final now = DateTime.now();
       final input = ReportPdfInput(
         type: ReportType.employees,
@@ -207,6 +221,9 @@ class _EmployeeCollectionsViewState extends State<EmployeeCollectionsView> {
       } else {
         bytes = buildReportXlsx(input);
       }
+      if (!mounted) return;
+      // Made: the button must not wait for the phone's share sheet.
+      setState(() => _making = null);
       await widget.share(
         bytes,
         reportFileName(
@@ -224,7 +241,7 @@ class _EmployeeCollectionsViewState extends State<EmployeeCollectionsView> {
         );
       }
     } finally {
-      if (mounted) setState(() => _making = null);
+      if (mounted && _making == format) setState(() => _making = null);
     }
   }
 

@@ -374,3 +374,8 @@ Take a database backup (`npm run backup`) before each deploy. Tests use the in-m
   notice only additions (routes, dashboard count). Old app tests, with the two fakes updated: 421 of 429; six tap a
   place that moved because of new buttons, two have no data for the new report. No old feature broken. Also a test
   that borrowers assigned from Risk are in that employee's reports with the same days and amounts.
+- 26 Dec 2026: Owner: Reports, Employees, PDF stayed on "Making…" for over a minute. Not reproduced: the PDF itself takes
+  under a second and the live server answered in 0.5 s. The screen could wait two minutes for a silent server, and as
+  long as the share sheet did not answer. Now: one person's file is made from the payments on the screen, 30 s at most
+  for the server then a message, and the button is free once the file is made. Reports over 20 pages no longer fail in
+  debug builds.

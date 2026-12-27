@@ -138,6 +138,11 @@ void main() {
       expect(adapter.requests.last.queryParameters, {'type': 'overdue'});
     });
 
+    test('a report of more than 20 pages is made', () async {
+      final bytes = await build(ReportType.expected, rows: 900);
+      expect(pageCount(bytes), greaterThan(20));
+    });
+
     test('ranges and file name', () {
       final today = DateTime(2027, 1, 20);
       expect(
